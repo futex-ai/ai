@@ -39,19 +39,6 @@ impl LiveJudgmentProvider {
         }
     }
 
-    pub(super) fn workflow_test(self) -> &'static str {
-        macro_rules! test_name {
-            ($module:ident :: $test:ident) => {{
-                let _: fn() = super::$module::$test;
-                concat!(stringify!($module), "::", stringify!($test))
-            }};
-        }
-        match self {
-            Self::TypeSafe => test_name!(catalog_tests::typesafe_judgment_catalog),
-            Self::OpenAi => test_name!(catalog_tests::openai_judgment_catalog),
-        }
-    }
-
     pub(super) fn workflow_secret(self) -> String {
         format!(
             "{}_API_KEY",

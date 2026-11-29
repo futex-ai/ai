@@ -29,6 +29,5 @@
 - **Previous examples:** None found. `Provider::model` already applies a rule of the same kind to the tool loops: it selects the first spec whose default can think.
 - **Related:**
   - `plans/follow-ups/live-provider-recordings.md` has the same code. Its option A runs the recording workflow and commits the files. Until this item is fixed, that run gives no real Qwen image exchange.
-  - `plans/follow-ups/live-workflow-matrix-sync.md` changes the same file. Its option C extends `Provider` in `crates/ai-testkit/src/provider.rs`, and this item changes `Provider::model`. The two changes do not depend on each other.
 - **Recommendation:** A. One small selection rule records a real Qwen image exchange and keeps the documented DeepSeek rejection.
 - **Action:** fix after merge, apply A, because the change is in `ai-testkit` and the recorder docs, outside the files of the branch that found it.

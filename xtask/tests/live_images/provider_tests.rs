@@ -33,20 +33,6 @@ impl LiveImageProvider {
         }
     }
 
-    pub(super) fn workflow_test(self) -> &'static str {
-        match self {
-            Self::Google => "catalog_tests::google_image_catalog",
-            Self::OpenAi => "catalog_tests::openai_image_catalog",
-        }
-    }
-
-    pub(super) fn workflow_secret(self) -> &'static str {
-        match self {
-            Self::Google => "GOOGLE_API_KEY",
-            Self::OpenAi => "OPENAI_API_KEY",
-        }
-    }
-
     pub(super) fn catalog(self) -> Vec<ModelSpec> {
         catalog()
             .all()
