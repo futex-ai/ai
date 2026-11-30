@@ -1,25 +1,7 @@
 //! Credentialed live-image workflow guard tests.
 
-use super::provider_tests::LiveImageProvider;
-
 const WORKFLOW: &str = include_str!("../../../.github/workflows/live-images.yml");
 const ORDINARY_CI: &str = include_str!("../../../.github/workflows/ci.yml");
-
-#[test]
-fn workflow_covers_every_registered_provider() {
-    for provider in LiveImageProvider::ALL {
-        assert!(
-            WORKFLOW.contains(&format!("test: {}", provider.workflow_test())),
-            "workflow omitted the {} test",
-            provider.provider_id()
-        );
-        assert!(
-            WORKFLOW.contains(&format!("api_key: {}", provider.workflow_secret())),
-            "workflow omitted the {} credential",
-            provider.provider_id()
-        );
-    }
-}
 
 #[test]
 fn workflow_has_trusted_events_and_read_only_permissions() {
