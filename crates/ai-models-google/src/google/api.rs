@@ -2,6 +2,7 @@
 
 use ai_interface::ProviderId;
 use ai_models_core::{ApiKeyScheme, ProviderConfig};
+use json_http::{JsonHttpClient, JsonHttpRequestBuilder};
 
 use crate::{PROVIDER_ID, vertex};
 
@@ -49,6 +50,19 @@ impl GeminiApi {
             default_base,
             &format!("{version_path}/models/{model}:{action}"),
         )
+    }
+
+    /// Builds a generation request with the service's redirect policy.
+    pub(super) fn post(
+        self,
+        client: &dyn JsonHttpClient,
+        endpoint: &str,
+    ) -> JsonHttpRequestBuilder {
+        let request = client.post(endpoint);
+        match self {
+            Self::Developer => request,
+            Self::Vertex => request.without_redirects(),
+        }
     }
 
     pub(super) fn synthetic_tool_call_prefix(self) -> &'static str {

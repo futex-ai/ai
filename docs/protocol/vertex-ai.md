@@ -20,6 +20,8 @@ Both providers use the shared Gemini content format.
   Build operations do not load or refresh the token.
 - The host enables the Vertex AI API and billing for the project.
   The calling identity needs `aiplatform.endpoints.predict`.
+- A generation call that reaches transport sends one POST to the endpoint.
+  A redirect response ends the call with an invalid output error.
 
 | Location | Standard host |
 | --- | --- |
@@ -27,10 +29,13 @@ Both providers use the shared Gemini content format.
 | `us` or `eu` | `aiplatform.{location}.rep.googleapis.com` |
 | Cloud region | `{location}-aiplatform.googleapis.com` |
 
-| Catalog text ID | Interface | Documented locations |
+| Catalog text ID | Interface | Standard PayGo locations |
 | --- | --- | --- |
-| `vertex/gemini-3.5-flash-lite` | Model | `global`, `us`, `eu`, `asia-south1` |
+| `vertex/gemini-3.5-flash-lite` | Model | `global`, `us`, `eu` |
 | `vertex/gemini-3.1-flash-image` | Image generator | `global`, `us`, `eu` |
+
+Google lists `asia-south1` for Flash-Lite with Provisioned Throughput.
+Check the model pages below for the locations that your billing mode serves.
 
 ## Streaming model calls
 
@@ -70,7 +75,7 @@ Both providers use the shared Gemini content format.
 - The response returns the first final inline image. The shared
   [image contract](image-generation.md) defines MIME and error behavior.
   Vertex prompt or candidate `MODEL_ARMOR` blocks have the content
-  policy kind.
+  policy kind. The same kind applies to `JAILBREAK` prompt blocks.
 
 ## References
 

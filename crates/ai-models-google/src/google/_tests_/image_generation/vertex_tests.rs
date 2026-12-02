@@ -38,6 +38,7 @@ async fn edits_an_image_with_vertex_bearer_auth_and_aspect_format() {
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
+    assert!(!request.follow_redirects);
     assert_eq!(
         request.url,
         "https://proxy.example/vertex/publisher/models/gemini-3.1-flash-image:generateContent"
@@ -76,9 +77,10 @@ async fn edits_an_image_with_vertex_bearer_auth_and_aspect_format() {
 }
 
 #[tokio::test]
-async fn classifies_vertex_model_armor_and_missing_image_results() {
+async fn classifies_vertex_moderation_and_missing_image_results() {
     let cases = [
         (
+            "candidate MODEL_ARMOR",
             json!({"candidates":[{
                 "finishReason":"MODEL_ARMOR",
                 "finishMessage":format!("blocked {TOKEN}")
@@ -88,6 +90,27 @@ async fn classifies_vertex_model_armor_and_missing_image_results() {
             false,
         ),
         (
+            "prompt MODEL_ARMOR",
+            json!({"promptFeedback":{
+                "blockReason":"MODEL_ARMOR",
+                "blockReasonMessage":format!("blocked {TOKEN}")
+            }}),
+            ErrorKind::ContentPolicy,
+            "blocked [redacted]",
+            false,
+        ),
+        (
+            "prompt JAILBREAK",
+            json!({"promptFeedback":{
+                "blockReason":"JAILBREAK",
+                "blockReasonMessage":format!("blocked {TOKEN}")
+            }}),
+            ErrorKind::ContentPolicy,
+            "blocked [redacted]",
+            false,
+        ),
+        (
+            "missing image",
             json!({"candidates":[{"finishReason":"STOP","content":{"parts":[
                 {"text":"Sorry, no image."}
             ]}}]}),
@@ -96,7 +119,7 @@ async fn classifies_vertex_model_armor_and_missing_image_results() {
             true,
         ),
     ];
-    for (body, kind, message, no_image) in cases {
+    for (case, body, kind, message, no_image) in cases {
         let transport = Arc::new(Unimock::new(
             JsonHttpTransportMock::execute
                 .some_call(matching!(_))
@@ -121,7 +144,7 @@ async fn classifies_vertex_model_armor_and_missing_image_results() {
             .await
             .unwrap_err();
 
-        assert_eq!(error.core().kind, kind);
+        assert_eq!(error.core().kind, kind, "{case}");
         assert_eq!(error.core().provider, "vertex");
         assert_eq!(error.core().model_id, "gemini-3.1-flash-image");
         assert_eq!(error.core().message, message);

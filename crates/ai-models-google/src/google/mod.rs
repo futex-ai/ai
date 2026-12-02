@@ -133,8 +133,8 @@ impl Model for GoogleModel {
             GeminiCall::Stream,
         );
         let builder = self.config.apply_headers(
-            self.http_client
-                .post(&endpoint)
+            self.api
+                .post(self.http_client.as_ref(), &endpoint)
                 .auth(context.capture_auth(self.config.auth(self.api.auth_scheme())))
                 .timeout(
                     controls

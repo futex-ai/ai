@@ -16,7 +16,7 @@ use json_http::{
     JsonHttpSseEvent, JsonHttpSseStreamMock, JsonHttpTransportMock,
     test_support::{RecordedResponse, RecordingTransport},
 };
-use serde_json::json;
+use serde_json::Value;
 use unimock::{MockFn, Unimock, matching};
 
 use super::{
@@ -92,7 +92,11 @@ pub(super) struct Capture {
     pub(super) summary: RecordingSummary,
 }
 
-pub(super) async fn capture_recordings(settings: &RecordingSettings, echoed: &str) -> Capture {
+pub(super) async fn capture_recordings(
+    settings: &RecordingSettings,
+    echoed: &str,
+    (status, error_body): (u16, Value),
+) -> Capture {
     let responses = Arc::new(Mutex::new(fixtures(settings.provider)));
     let requests = Arc::new(Mutex::new(Vec::<JsonHttpRequest>::new()));
     let requests_for_mock = requests.clone();
@@ -114,8 +118,8 @@ pub(super) async fn capture_recordings(settings: &RecordingSettings, echoed: &st
                     }
                     return Err(Error::HttpStatus {
                         headers: Box::new(headers),
-                        status: 429,
-                        body: json!({"error": {"message": echoed}}),
+                        status,
+                        body: error_body.clone(),
                     });
                 }
                 Ok(mock_stream(

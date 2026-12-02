@@ -254,7 +254,7 @@ Use a standard Google Cloud project with billing enabled. Enable the Vertex
 AI API, `aiplatform.googleapis.com`, in that project. Grant the caller's
 identity the `aiplatform.endpoints.predict` IAM permission. Pass the project
 and an explicit location to `provider_config`. This example uses `global`.
-Check [model availability by location](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/locations).
+Check [model availability by location and billing mode](../../docs/protocol/vertex-ai.md#project-settings).
 
 For a local test, run `gcloud auth print-access-token` as the calling
 identity. Pass the short-lived access token to this example.
@@ -281,8 +281,9 @@ fn vertex_adapters(
 ```
 
 In production, pass a refreshable `JsonHttpAuth` hook to `provider_config`.
-Set a deadline for token refresh. The hook can use Application Default
-Credentials or another Cloud identity to obtain tokens. See
+Set a deadline for token refresh. The HTTP timeout starts after the hook
+returns. The hook can obtain tokens through Application Default Credentials
+or another Cloud identity. See
 [Google Cloud authentication](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/start/gcp-auth).
 
 ## Development

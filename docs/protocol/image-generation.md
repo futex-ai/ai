@@ -166,7 +166,7 @@ Vertex provides `vertex/gemini-3.1-flash-image` for image generation and
 editing. It uses the same content parts, result, and usage as the Gemini
 Developer API. The
 [Vertex image contract](vertex-ai.md#images) gives the endpoint, request
-format, and additional moderation result.
+format, and Vertex moderation rules.
 
 ## Verification
 

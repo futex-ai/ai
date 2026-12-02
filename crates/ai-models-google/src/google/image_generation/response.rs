@@ -203,6 +203,7 @@ fn prompt_feedback_error(
         reason,
         "SAFETY" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "IMAGE_SAFETY"
     ) || api.is_model_armor(reason)
+        || (api == GeminiApi::Vertex && reason == "JAILBREAK")
     {
         return Some(ImageGenerationError::new(
             context.core(ErrorKind::ContentPolicy, message),

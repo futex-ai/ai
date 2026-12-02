@@ -22,6 +22,8 @@ impl VertexFixture {
 
     /// Preserves the route and removes the project and credentials from saved content.
     pub(super) fn sanitize(&self, recording: &mut ScenarioRecording, redactor: &Redactor) {
+        let aliases = Redactor::new(project_numbers(recording));
+        let sanitize = |text: &str| aliases.text(&sanitize_text(text, redactor));
         let project_path = format!("/projects/{}/", self.project);
         let fixture_path = format!("/projects/{FIXTURE_PROJECT}/");
         if let Some(base_url) = &mut recording.base_url {
@@ -30,77 +32,96 @@ impl VertexFixture {
         for exchange in &mut recording.exchanges {
             let request = &mut exchange.request;
             request.url = request.url.replacen(&project_path, &fixture_path, 1);
+            for value in request.headers.values_mut() {
+                *value = sanitize(value);
+            }
             if let Some(RecordedBody::Json(body)) = &mut request.body {
-                *body = sanitize_json(body, redactor);
+                *body = sanitize_json(body, &sanitize);
             }
 
             match &mut exchange.response {
                 RecordedResponse::Json { headers, body, .. } => {
-                    self.sanitize_headers(headers, redactor);
-                    *body = sanitize_json(body, redactor);
+                    sanitize_headers(headers, &sanitize);
+                    *body = sanitize_json(body, &sanitize);
                 }
                 RecordedResponse::Sse {
                     headers, events, ..
                 } => {
-                    self.sanitize_headers(headers, redactor);
+                    sanitize_headers(headers, &sanitize);
                     for event in events {
-                        event.event = event
-                            .event
-                            .as_ref()
-                            .map(|name| sanitize_text(name, redactor));
+                        event.event = event.event.as_deref().map(&sanitize);
                         event.data = match serde_json::from_str(&event.data) {
-                            Ok(data) => sanitize_json(&data, redactor).to_string(),
-                            Err(_) => sanitize_text(&event.data, redactor),
+                            Ok(data) => sanitize_json(&data, &sanitize).to_string(),
+                            Err(_) => sanitize(&event.data),
                         };
                     }
                 }
                 RecordedResponse::Failure { headers, .. } => {
                     if let Some(headers) = headers {
-                        self.sanitize_headers(headers, redactor);
+                        sanitize_headers(headers, &sanitize);
                     }
                 }
                 RecordedResponse::Bytes { headers, .. } => {
-                    self.sanitize_headers(headers, redactor);
+                    sanitize_headers(headers, &sanitize);
                 }
             }
         }
     }
-
-    fn sanitize_headers(&self, headers: &mut JsonHttpHeaders, redactor: &Redactor) {
-        let mut sanitized = JsonHttpHeaders::new();
-        for (name, value) in headers.as_raw() {
-            if name.as_str().contains(&self.project) {
-                continue;
-            }
-            let text = String::from_utf8_lossy(value.as_bytes());
-            let redacted = sanitize_text(&text, redactor);
-            let value = if redacted != text {
-                let Ok(value) = redacted.parse() else {
-                    continue;
-                };
-                value
-            } else {
-                value.clone()
-            };
-            sanitized.as_raw_mut().append(name.clone(), value);
-        }
-        *headers = sanitized;
-    }
 }
 
-fn sanitize_json(value: &Value, redactor: &Redactor) -> Value {
+fn project_numbers(recording: &ScenarioRecording) -> Vec<String> {
+    let mut numbers = Vec::new();
+    for exchange in &recording.exchanges {
+        let RecordedResponse::Json { body, .. } = &exchange.response else {
+            continue;
+        };
+        let text = body.to_string();
+        for prefix in ["projects/", "?project=", "&project=", "in project "] {
+            let ids = text
+                .split(prefix)
+                .skip(1)
+                .map(|suffix| &suffix[..project_id_len(suffix)])
+                .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()));
+            numbers.extend(ids.map(str::to_owned));
+        }
+    }
+    numbers
+}
+
+fn sanitize_headers(headers: &mut JsonHttpHeaders, sanitize: &dyn Fn(&str) -> String) {
+    let mut sanitized = JsonHttpHeaders::new();
+    for (name, value) in headers.as_raw() {
+        if sanitize(name.as_str()) != name.as_str() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(value.as_bytes());
+        let redacted = sanitize(&text);
+        let value = if redacted != text {
+            let Ok(value) = redacted.parse() else {
+                continue;
+            };
+            value
+        } else {
+            value.clone()
+        };
+        sanitized.as_raw_mut().append(name.clone(), value);
+    }
+    *headers = sanitized;
+}
+
+fn sanitize_json(value: &Value, sanitize: &dyn Fn(&str) -> String) -> Value {
     match value {
-        Value::String(text) => Value::String(sanitize_text(text, redactor)),
+        Value::String(text) => Value::String(sanitize(text)),
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .map(|item| sanitize_json(item, redactor))
+                .map(|item| sanitize_json(item, sanitize))
                 .collect(),
         ),
         Value::Object(object) => Value::Object(
             object
                 .iter()
-                .map(|(key, value)| (sanitize_text(key, redactor), sanitize_json(value, redactor)))
+                .map(|(key, value)| (sanitize(key), sanitize_json(value, sanitize)))
                 .collect(),
         ),
         value => value.clone(),
@@ -112,10 +133,7 @@ fn sanitize_text(text: &str, redactor: &Redactor) -> String {
     let mut parts = text.split("projects/");
     let mut sanitized = parts.next().unwrap_or_default().to_owned();
     for part in parts {
-        let id_len = part
-            .bytes()
-            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
-            .count();
+        let id_len = project_id_len(part);
         sanitized.push_str("projects/");
         if id_len != 0 {
             sanitized.push_str(FIXTURE_PROJECT);
@@ -123,4 +141,10 @@ fn sanitize_text(text: &str, redactor: &Redactor) -> String {
         sanitized.push_str(&part[id_len..]);
     }
     sanitized
+}
+
+fn project_id_len(text: &str) -> usize {
+    text.bytes()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+        .count()
 }

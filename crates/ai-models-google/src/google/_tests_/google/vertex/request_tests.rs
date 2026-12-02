@@ -56,6 +56,7 @@ async fn posts_to_publisher_prefix_with_fresh_bearer_auth_and_configured_deadlin
         (&requests[1], "Bearer refreshed-token", 45),
     ] {
         assert_eq!(request.method, JsonHttpMethod::Post);
+        assert!(!request.follow_redirects);
         assert_eq!(
             request.url,
             "https://aiplatform.us.rep.googleapis.com/v1/projects/cloud-project/locations/us/publishers/google/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"

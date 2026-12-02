@@ -25,7 +25,8 @@ async fn writes_all_success_scenarios_and_preserves_errors_without_retries_or_se
         Some(KEY.to_owned())
     })
     .expect("OpenAI settings");
-    let capture = capture_recordings(&settings, KEY).await;
+    let capture =
+        capture_recordings(&settings, KEY, (429, json!({"error": {"message": KEY}}))).await;
     assert_eq!(capture.requests.len(), 5);
     assert_eq!(
         capture.summary,
@@ -84,11 +85,33 @@ async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_projec
         )
     })
     .expect("Vertex settings");
-    let capture = capture_recordings(
-        &settings,
-        &format!("{PROJECT} {KEY} projects/{PROJECT_NUMBER}"),
-    )
-    .await;
+    let echoed = format!("{PROJECT} {KEY} projects/{PROJECT_NUMBER}");
+    let activation_page =
+        "https://console.developers.google.com/apis/api/aiplatform.googleapis.com/overview";
+    let activation_url = format!("{activation_page}?project={PROJECT_NUMBER}");
+    let rejection = json!({
+        "error": {
+            "code": 403,
+            "status": "PERMISSION_DENIED",
+            "message": format!("{echoed}. Vertex AI is disabled in project {PROJECT_NUMBER}."),
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "SERVICE_DISABLED",
+                    "domain": "googleapis.com",
+                    "metadata": {
+                        "consumer": format!("projects/{PROJECT_NUMBER}"),
+                        "containerInfo": PROJECT_NUMBER
+                    }
+                },
+                {
+                    "@type": "type.googleapis.com/google.rpc.Help",
+                    "links": [{"description": "Enable Vertex AI", "url": activation_url}]
+                }
+            ]
+        }
+    });
+    let capture = capture_recordings(&settings, &echoed, (403, rejection)).await;
     assert_eq!(capture.requests.len(), 5);
     for request in &capture.requests {
         assert_eq!(
@@ -112,13 +135,30 @@ async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_projec
             .expect("replay sanitized Vertex recording");
         assert_eq!(outcome.remaining_exchanges, 0);
     }
-    let RecordedResponse::Json { body, headers, .. } = &capture.writes[0].2.exchanges[0].response
+    let RecordedResponse::Json {
+        body,
+        headers,
+        status,
+    } = &capture.writes[0].2.exchanges[0].response
     else {
         panic!("recorded Vertex error response");
     };
+    assert_eq!(*status, 403);
     assert_eq!(
         body["error"]["message"],
-        "[redacted] [redacted] projects/vertex-test"
+        "[redacted] [redacted] projects/vertex-test. Vertex AI is disabled in project [redacted]."
+    );
+    assert_eq!(
+        body["error"]["details"][0]["metadata"]["consumer"],
+        "projects/vertex-test"
+    );
+    assert_eq!(
+        body["error"]["details"][0]["metadata"]["containerInfo"],
+        "[redacted]"
+    );
+    assert_eq!(
+        body["error"]["details"][1]["links"][0]["url"],
+        format!("{activation_page}?project=[redacted]")
     );
     assert_eq!(
         headers.as_raw()["x-recorded-echo"],

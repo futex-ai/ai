@@ -182,7 +182,7 @@ Depends on: 4
       which claims still need live confirmation.
       Live checks require a project, location, and access token. See
       [the Vertex live follow-up](follow-ups/vertex-live-api-ci.md).
-- [ ] Commit with Conventional Commits and push the branch.
+- [x] Commit with Conventional Commits and push the branch.
 - [ ] Review the diff against `origin/main` with the
       `implementation-review` skill. Apply the fix rule, record follow-up
       items as needed, and review once more.
