@@ -86,8 +86,9 @@ Replay applies that URL to `ProviderConfig`, including its path prefix.
 A trailing slash changes no endpoint. A file without `base_url` uses the
 provider default if one exists. Vertex requires a base URL. The recorder
 keeps the resolved Vertex host and location, and replaces the project path
-with `vertex-test`. It removes the project and credentials from captured
-payloads before it writes the file.
+with `vertex-test`. It removes project references from captured diagnostics,
+assistant text, and tool arguments. It also removes credentials before it
+writes the file.
 `catalog_model_id` holds the `provider/model` text id of
 the spec, such as `anthropic/claude-sonnet-5`. The replay runner finds that
 text id in a combined catalog of the provider's chat specs.

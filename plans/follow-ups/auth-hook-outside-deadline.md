@@ -3,7 +3,7 @@
 - **Severity:** Medium. **Likelihood:** Rare. **Effort:** Medium. **Confidence:** High. **Harder later:** No.
 - **Kind:** Fix after merge.
 - **Added:** 2026-11-26, from branch `calummoore/adding-openai-decisions-api-9ler`, review round 2, finding 8. It adds the TypeSafe, xAI, and Google cases that the finding check found outside the scope.
-- **Location:** `crates/json-http/src/request.rs:145`, `crates/json-http/src/request.rs:193`, `crates/ai-models-openai/src/openai/decisions/client.rs:93`, `crates/ai-models-typesafe/src/typesafe/client.rs:135`, `crates/ai-models-compat/src/xai/deferred.rs:73`, `crates/ai-models-google/src/google/video_generation/transport.rs:54`, `crates/ai-models-google/src/google/mod.rs`, `crates/ai-models-google/src/google/image_generation/client.rs`, `crates/ai-models-core/src/provider_config.rs:15`, `docs/protocol/provider-call-controls.md:70`, `docs/protocol/provider-registry.md:93`
+- **Location:** `crates/json-http/src/request.rs:145`, `crates/json-http/src/request.rs:193`, `crates/ai-models-openai/src/openai/decisions/client.rs:93`, `crates/ai-models-typesafe/src/typesafe/client.rs:135`, `crates/ai-models-compat/src/xai/deferred.rs:73`, `crates/ai-models-google/src/google/video_generation/transport.rs:54`, `crates/ai-models-google/src/google/mod.rs`, `crates/ai-models-google/src/google/image_generation/client.rs`, `crates/ai-models-core/src/provider_config.rs:15`, `docs/protocol/provider-call-controls.md:70`, [provider timeouts](../../docs/protocol/provider-registry.md#timeouts).
 - **Reason:** The likelihood is Rare, a host can bound its own hook, and the fix changes the shared json-http request builder that every adapter uses.
 
 - **Terms:**
@@ -14,7 +14,7 @@
 - **Background:**
   - `docs/protocol/provider-call-controls.md:70` says that `total_timeout` is the total duration available to one adapter invocation. A deferred adapter applies it across submission, sleeps, and every retrieval attempt.
   - `crates/ai-models-core/src/provider_config.rs:15` documents `total_timeout` as the total duration of one logical operation.
-  - `docs/protocol/provider-registry.md:93` gives the OpenAI and TypeSafe judgment adapters a default total timeout of 60 s. The xAI deferred lifecycle has 60 s, and the Google video adapter has 600 s.
+  - The default total timeout is 60 s for OpenAI and TypeSafe judgments and xAI deferred calls. It is 600 s for Google video. [Provider timeouts](../../docs/protocol/provider-registry.md#timeouts)
   - A host gives an adapter an API key or an auth hook. An API key becomes a static header that applies at once. Only a hook can wait.
   - The json-http builder runs each auth hook in `build_request`, in the loop at `crates/json-http/src/request.rs:193`. It awaits each hook with no time bound.
   - `send_value`, `send_bytes`, and `send_sse` call `build_request` first. `send_bytes` is at `crates/json-http/src/request.rs:145`. The transport starts its timer with the request timeout only after that.

@@ -95,9 +95,11 @@ pub(super) struct Capture {
 pub(super) async fn capture_recordings(
     settings: &RecordingSettings,
     echoed: &str,
-    (status, error_body): (u16, Value),
+    first_response: RecordedResponse,
 ) -> Capture {
-    let responses = Arc::new(Mutex::new(fixtures(settings.provider)));
+    let mut responses = fixtures(settings.provider);
+    responses.push_front(first_response);
+    let responses = Arc::new(Mutex::new(responses));
     let requests = Arc::new(Mutex::new(Vec::<JsonHttpRequest>::new()));
     let requests_for_mock = requests.clone();
     let responses_for_mock = responses.clone();
@@ -109,27 +111,30 @@ pub(super) async fn capture_recordings(
             .answers_arc(Arc::new(move |_, request| {
                 let mut requests = requests_for_mock.lock().expect("request lock");
                 requests.push(request.clone());
-                if requests.len() == 1 {
-                    let mut headers = JsonHttpHeaders::new();
-                    if provider == Provider::Vertex {
-                        headers
-                            .as_raw_mut()
-                            .insert("x-recorded-echo", echoed.parse().unwrap());
-                    }
-                    return Err(Error::HttpStatus {
-                        headers: Box::new(headers),
+                let response = responses_for_mock
+                    .lock()
+                    .expect("responses lock")
+                    .pop_front()
+                    .expect("one fixture per call");
+                match response {
+                    RecordedResponse::Json {
+                        mut headers,
                         status,
-                        body: error_body.clone(),
-                    });
+                        body,
+                    } => {
+                        if provider == Provider::Vertex {
+                            headers
+                                .as_raw_mut()
+                                .insert("x-recorded-echo", echoed.parse().unwrap());
+                        }
+                        Err(Error::HttpStatus {
+                            headers: Box::new(headers),
+                            status,
+                            body,
+                        })
+                    }
+                    response => Ok(mock_stream(response, &echoed)),
                 }
-                Ok(mock_stream(
-                    responses_for_mock
-                        .lock()
-                        .expect("responses lock")
-                        .pop_front()
-                        .expect("one fixture per call"),
-                    &echoed,
-                ))
             })),
     ));
     let transports: Arc<dyn RecordingTransportFactory + Send + Sync> = Arc::new(Unimock::new(
@@ -169,5 +174,13 @@ pub(super) async fn capture_recordings(
         requests: requests.lock().expect("request lock").clone(),
         writes: writes.lock().expect("write lock").clone(),
         summary,
+    }
+}
+
+pub(super) fn rejection(status: u16, body: Value) -> RecordedResponse {
+    RecordedResponse::Json {
+        status,
+        headers: JsonHttpHeaders::new(),
+        body,
     }
 }

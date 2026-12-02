@@ -67,6 +67,11 @@ async fn replays_json_bytes_and_rejected_sse_openings_in_order() {
             status: 429,
             body: json!({"error": "rate limit"}),
         }),
+        recording(RecordedResponse::Json {
+            headers: Default::default(),
+            status: 307,
+            body: json!(""),
+        }),
     ]);
     assert_eq!(
         transport.execute(&request()).await.expect("JSON").status,
@@ -80,11 +85,17 @@ async fn replays_json_bytes_and_rejected_sse_openings_in_order() {
             .body,
         vec![0, 255, 42]
     );
-    let error = match transport.execute_sse(&request()).await {
-        Err(error) => error,
-        Ok(_) => panic!("must fail"),
-    };
-    assert!(matches!(error, Error::HttpStatus { status: 429, .. }));
+    for expected in [429, 307] {
+        let error = match transport.execute_sse(&request()).await {
+            Err(error) => error,
+            Ok(_) => panic!("status {expected} must fail"),
+        };
+        let status = match error {
+            Error::HttpStatus { status, .. } => Some(status),
+            _ => None,
+        };
+        assert_eq!(status, Some(expected), "replayed status {expected}");
+    }
     assert_eq!(transport.remaining(), 0);
     assert!(matches!(
         transport.execute(&request()).await,

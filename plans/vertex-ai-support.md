@@ -183,9 +183,12 @@ Depends on: 4
       Live checks require a project, location, and access token. See
       [the Vertex live follow-up](follow-ups/vertex-live-api-ci.md).
 - [x] Commit with Conventional Commits and push the branch.
-- [ ] Review the diff against `origin/main` with the
+- [x] Review the diff against `origin/main` with the
       `implementation-review` skill. Apply the fix rule, record follow-up
       items as needed, and review once more.
+- [x] Correct redirect replay and preserve fixed request fields during
+      Cloud project redaction. Check streamed and buffered errors. Record
+      the review and gate evidence under `.context/`.
 - [ ] Delete this plan as the `plans` skill directs.
 - [ ] Open the pull request with the design calls, plan permalink, and any
       follow-up items.

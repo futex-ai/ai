@@ -2,16 +2,21 @@
 
 use std::sync::Arc;
 
+use ai_interface::ErrorKind;
 use ai_testkit::{
+    outcome::StepOutcome,
     provider::{Provider, ProviderModelFactory},
     runner::{ConformanceRunner, ScenarioRunner},
     scenario::Scenario,
     storage::RecordingSource,
 };
-use json_http::test_support::{RecordedBody, RecordedResponse};
+use json_http::test_support::{RecordedBody, RecordedEvent, RecordedResponse, StreamEnd};
 use serde_json::json;
 
-use super::{RecordingSettings, RecordingSummary, recorder_test_support::capture_recordings};
+use super::{
+    RecordingSettings, RecordingSummary,
+    recorder_test_support::{capture_recordings, rejection},
+};
 
 const KEY: &str = "sentinel-recorder-private-key";
 const PROJECT: &str = "sentinel-cloud-project";
@@ -25,8 +30,12 @@ async fn writes_all_success_scenarios_and_preserves_errors_without_retries_or_se
         Some(KEY.to_owned())
     })
     .expect("OpenAI settings");
-    let capture =
-        capture_recordings(&settings, KEY, (429, json!({"error": {"message": KEY}}))).await;
+    let capture = capture_recordings(
+        &settings,
+        KEY,
+        rejection(429, json!({"error": {"message": KEY}})),
+    )
+    .await;
     assert_eq!(capture.requests.len(), 5);
     assert_eq!(
         capture.summary,
@@ -73,23 +82,12 @@ async fn writes_all_success_scenarios_and_preserves_errors_without_retries_or_se
 
 #[tokio::test]
 async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_project() {
-    let settings = RecordingSettings::read(Provider::Vertex, &|name| {
-        Some(
-            match name {
-                "RECORD_VERTEX_PROJECT" => PROJECT,
-                "RECORD_VERTEX_LOCATION" => "europe-west4",
-                "RECORD_VERTEX_ACCESS_TOKEN" => KEY,
-                _ => panic!("unexpected settings lookup for {name}"),
-            }
-            .to_owned(),
-        )
-    })
-    .expect("Vertex settings");
+    let settings = vertex_settings(PROJECT);
     let echoed = format!("{PROJECT} {KEY} projects/{PROJECT_NUMBER}");
     let activation_page =
         "https://console.developers.google.com/apis/api/aiplatform.googleapis.com/overview";
     let activation_url = format!("{activation_page}?project={PROJECT_NUMBER}");
-    let rejection = json!({
+    let error_body = json!({
         "error": {
             "code": 403,
             "status": "PERMISSION_DENIED",
@@ -111,7 +109,7 @@ async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_projec
             ]
         }
     });
-    let capture = capture_recordings(&settings, &echoed, (403, rejection)).await;
+    let capture = capture_recordings(&settings, &echoed, rejection(403, error_body)).await;
     assert_eq!(capture.requests.len(), 5);
     for request in &capture.requests {
         assert_eq!(
@@ -171,4 +169,87 @@ async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_projec
         body["contents"][1]["parts"][0]["functionCall"]["args"]["echo"],
         "[redacted] [redacted] projects/vertex-test"
     );
+}
+
+#[tokio::test]
+async fn records_vertex_stream_errors_without_project_numbers() {
+    let body = json!({
+        "error": {
+            "code": 403,
+            "message": format!("Access denied for projects/{PROJECT_NUMBER}"),
+            "details": [{
+                "metadata": {
+                    "consumer": format!("projects/{PROJECT_NUMBER}"),
+                    "containerInfo": PROJECT_NUMBER,
+                }
+            }]
+        }
+    });
+    let first = RecordedResponse::Sse {
+        status: 200,
+        headers: Default::default(),
+        events: vec![RecordedEvent {
+            event: None,
+            data: body.to_string(),
+        }],
+        end: StreamEnd::Done,
+    };
+    let echoed = "in project 7";
+    let capture = capture_recordings(&vertex_settings(PROJECT), echoed, first).await;
+    let Some(RecordedBody::Json(continuation)) = &capture.writes[1].2.exchanges[1].request.body
+    else {
+        panic!("recorded Vertex continuation body");
+    };
+    assert_eq!(
+        continuation["contents"][1]["parts"][0]["functionCall"]["args"]["echo"],
+        echoed
+    );
+    let (_, _, recording) = &capture.writes[0];
+    assert!(
+        !serde_json::to_string(recording)
+            .unwrap()
+            .contains(PROJECT_NUMBER)
+    );
+    let outcome = ScenarioRunner::new(Arc::new(ProviderModelFactory))
+        .replay(Provider::Vertex, Scenario::TextTurn, recording)
+        .await
+        .expect("replay stream error");
+    let [StepOutcome::Error { error, .. }] = outcome.steps.as_slice() else {
+        panic!("expected one blocked step");
+    };
+    assert_eq!(error.core.kind, ErrorKind::RejectedKey);
+    assert_eq!(
+        error.core.message,
+        "HTTP 403: Access denied for projects/vertex-test"
+    );
+}
+
+#[tokio::test]
+async fn vertex_project_names_can_match_wire_fields_and_tool_names() {
+    let runner = ScenarioRunner::new(Arc::new(ProviderModelFactory));
+    for project in ["provider", "contents", "content", "lookup"] {
+        let settings = vertex_settings(project);
+        let capture = capture_recordings(&settings, "Done", rejection(307, json!(""))).await;
+        for (provider, scenario, recording) in &capture.writes {
+            runner
+                .replay(*provider, *scenario, recording)
+                .await
+                .unwrap_or_else(|error| panic!("{project}, {scenario:?}: {error}"));
+        }
+    }
+}
+
+fn vertex_settings(project: &str) -> RecordingSettings {
+    RecordingSettings::read(Provider::Vertex, &|name| {
+        Some(
+            match name {
+                "RECORD_VERTEX_PROJECT" => project,
+                "RECORD_VERTEX_LOCATION" => "europe-west4",
+                "RECORD_VERTEX_ACCESS_TOKEN" => KEY,
+                _ => panic!("unexpected settings lookup for {name}"),
+            }
+            .to_owned(),
+        )
+    })
+    .expect("Vertex settings")
 }

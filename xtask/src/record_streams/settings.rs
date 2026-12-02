@@ -43,7 +43,7 @@ impl RecordingSettings {
             return Ok(Self {
                 provider,
                 config,
-                redactor: Redactor::new([key, project.clone()]),
+                redactor: Redactor::new([key]),
                 vertex: Some(VertexFixture::new(project)),
             });
         }
@@ -60,7 +60,7 @@ impl RecordingSettings {
     /// Removes the private Vertex project from the fixture before it is saved.
     pub(super) fn sanitize(&self, recording: &mut ScenarioRecording) {
         if let Some(vertex) = &self.vertex {
-            vertex.sanitize(recording, &self.redactor);
+            vertex.sanitize(recording);
         }
     }
 }
