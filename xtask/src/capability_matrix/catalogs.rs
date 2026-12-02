@@ -38,6 +38,11 @@ pub(super) fn model_specs() -> Vec<ModelSpec> {
             ai_models_typesafe::PROVIDER_ID,
             ai_models_typesafe::CUSTOM_DEFAULTS,
         ),
+        (
+            ai_models_google::vertex::CATALOG,
+            ai_models_google::vertex::PROVIDER_ID,
+            ai_models_google::vertex::CUSTOM_DEFAULTS,
+        ),
         (xai::CATALOG, xai::PROVIDER_ID, xai::CUSTOM_DEFAULTS),
     ];
     let mut specs = Vec::new();

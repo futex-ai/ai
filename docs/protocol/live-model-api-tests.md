@@ -10,8 +10,8 @@ production API.
 ## Scope
 
 The credentialed suite covers Anthropic, DeepSeek, Google Gemini, Kimi,
-MiniMax, OpenAI, QwenCloud, and xAI. [CI And Credentials](#ci-and-credentials)
-says which of them CI runs. Each provider test takes its
+MiniMax, OpenAI, QwenCloud, Vertex AI, and xAI. The list of CI jobs is in
+[CI and credentials](#ci-and-credentials). Each provider test takes its
 specs from the combined catalog of the registry. It runs one probe at the
 default of each chat-capable spec, then one probe for each other listed
 effort, so new specs and efforts enter the live test automatically. The
@@ -22,22 +22,20 @@ thinking controls. Specs advertising `ModelFeature::ImageGeneration`,
 their specialized provider-neutral traits, not `Model`, and are therefore
 outside this chat connectivity suite.
 
-Audio transcription, image or video generation, provider-built tools,
-multimodal input, multi-turn tool replay, pricing, and provider features
-outside the chat model catalog are not part of this connectivity suite. All
-eight providers implement `Model::stream`, the one entry point of the
+The catalog probe covers single-turn chat. Specialized modalities, provider
+tools, multimodal input, and pricing have their own contracts. Every
+chat provider implements `Model::stream`, the one entry point of the
 [model stream protocol](model-stream.md). Each live provider job starts
 with an explicit synchronous event probe, then observes events while exercising
 the full catalog with `PreferDeferred`. That preference falls back to the
-synchronous lifecycle for Anthropic, DeepSeek, Google, Kimi, MiniMax, OpenAI,
-and QwenCloud. For xAI it selects the submit-and-poll lifecycle, which emits
-every event of the call after the provider result arrives. Deterministic
-transport tests in the provider crates remain responsible for detailed event
-ordering and wire behavior.
+synchronous lifecycle for Anthropic, DeepSeek, Google, Kimi, MiniMax,
+OpenAI, QwenCloud, and Vertex. For xAI it selects the submit-and-poll
+lifecycle. It emits every event of the call after the provider result
+arrives. Deterministic transport tests cover event order and wire behavior.
 
-Decision: the suite keeps its single-turn probes and adds no multi-step
-check. The rejected alternatives were multi-step probes for one thinking
-model of each provider, probes for every catalog model, recordings only,
+Decision: the common catalog loop uses single-turn probes. The rejected
+alternatives were multi-step probes for one thinking model of each
+provider, probes for every catalog model, recordings only,
 the conformance scenarios run live, and live models chosen from the
 specs.
 
@@ -52,18 +50,25 @@ model.
 Credentialed judgment evaluation is specified separately by the implemented
 [live judgment API test protocol](live-judgment-api-tests.md).
 
-MiniMax is the one additional tool-choice compatibility probe: before its
+MiniMax has a separate tool-choice compatibility probe. Before its
 catalog connectivity loop, the suite calls `MiniMax-M3` with a real function
 definition and strict `ModelToolChoice::Required`, then requires a matching
 tool call in the provider response. This preserves the live-verified required
 mapping even though the public MiniMax parameter reference lists only `auto`
 and `none`.
 
+Vertex has a separate two-call probe for its REST v1 tool wire format. It
+forces a function call, sends one tool result with the original assistant
+parts, and checks that the next call finishes with the result marker.
+Each call has a 120-second deadline and a 512-token output limit.
+
 ## Execution
 
-Every provider test:
+Each provider catalog test:
 
-1. Requires a non-empty `LIVE_MODEL_API_KEY`.
+1. Requires the selected provider's credential. Vertex reads
+   `LIVE_VERTEX_PROJECT`, `LIVE_VERTEX_LOCATION`, and
+   `LIVE_VERTEX_ACCESS_TOKEN`. Other providers read `LIVE_MODEL_API_KEY`.
 2. Selects every spec that advertises neither image generation, video
    generation, nor judgment, and expands it into one probe at its default,
    then one probe for each other listed effort. Each probe uses the production
@@ -95,12 +100,12 @@ The MiniMax provider test first runs its strict required-tool probe. A failure
 there aborts that provider job before the ordinary catalog loop.
 
 The normal workspace test and `cargo xtask check` commands compile the suite,
-run its credential-free coverage guards, and leave the eight credentialed
-tests ignored.
+run its credential-free coverage guards, and leave the credentialed tests
+ignored.
 
 ## Success Contract
 
-Each live completion must:
+Each catalog completion must:
 
 - complete one generic runtime step;
 - return the expected normalized provider id;
@@ -138,7 +143,7 @@ They do not send provider requests.
 
 `.github/workflows/live-models.yml` runs for pull requests targeting `main`, on
 the default branch on a daily schedule, and by manual dispatch from the default
-branch. It uses one matrix job per provider except QwenCloud, keeps matrix
+branch. It uses one matrix job per configured provider, keeps matrix
 failures independent, and limits parallelism to reduce rate pressure. A newer
 revision of the same pull request cancels its superseded live run. The workflow
 has read-only repository permissions and exposes only the current provider's
@@ -156,6 +161,10 @@ account and to replace its secret with the key of an account that has paid
 access.
 [Restore the QwenCloud live job](../../plans/follow-ups/restore-qwencloud-live-job.md)
 gives the steps that add the job again.
+
+Vertex's catalog and tool probes run on demand with separate Cloud
+credentials. A dedicated CI job needs a scoped Cloud identity.
+[Vertex live CI follow-up](../../plans/follow-ups/vertex-live-api-ci.md)
 
 The required repository Actions secrets are:
 
@@ -182,4 +191,11 @@ Live runs are billable. Run one provider catalog explicitly:
 ```sh
 LIVE_MODEL_API_KEY="$OPENAI_API_KEY" cargo test --locked -p xtask \
   --test live_models openai_catalog -- --ignored --exact --nocapture
+```
+
+With the three `LIVE_VERTEX_*` variables set, run the Vertex catalog and
+tool round trip.
+
+```sh
+cargo test --locked -p xtask --test live_models vertex -- --ignored --nocapture
 ```

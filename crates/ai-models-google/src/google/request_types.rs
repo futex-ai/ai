@@ -60,6 +60,8 @@ pub(super) struct GoogleFunctionResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) name: Option<String>,
     pub(super) response: GoogleFunctionResult,
+    #[serde(skip)]
+    pub(super) call_index: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -84,9 +86,11 @@ pub(super) struct GoogleFunctionDeclaration {
 #[derive(Debug, Serialize)]
 pub(super) struct GoogleGenerationConfig {
     #[serde(skip_serializing_if = "Option::is_none", rename = "responseMimeType")]
-    pub(super) response_mime_type: Option<String>,
+    pub(super) response_mime_type: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "responseJsonSchema")]
     pub(super) response_json_schema: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none", rename = "responseFormat")]
+    pub(super) response_format: Option<[VertexTextResponseFormat; 1]>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "thinkingConfig")]
     pub(super) thinking_config: Option<GoogleThinkingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,4 +101,27 @@ pub(super) struct GoogleGenerationConfig {
     pub(super) max_output_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty", rename = "stopSequences")]
     pub(super) stop_sequences: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct VertexTextResponseFormat {
+    text: VertexTextFormat,
+}
+
+#[derive(Debug, Serialize)]
+struct VertexTextFormat {
+    #[serde(rename = "mimeType")]
+    mime_type: &'static str,
+    schema: Value,
+}
+
+impl VertexTextResponseFormat {
+    pub(super) fn json(schema: Value) -> Self {
+        Self {
+            text: VertexTextFormat {
+                mime_type: "APPLICATION_JSON",
+                schema,
+            },
+        }
+    }
 }

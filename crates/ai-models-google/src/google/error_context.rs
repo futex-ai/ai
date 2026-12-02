@@ -5,9 +5,15 @@ use std::sync::Arc;
 use ai_models_core::{Clock, ErrorContext};
 use serde_json::Value;
 
+use super::api::GeminiApi;
+
 pub(super) fn new(model: &str, clock: Arc<dyn Clock>) -> ErrorContext {
+    for_api(GeminiApi::Developer, model, clock)
+}
+
+pub(super) fn for_api(api: GeminiApi, model: &str, clock: Arc<dyn Clock>) -> ErrorContext {
     ErrorContext::new(
-        "google",
+        api.provider_id().as_str(),
         model,
         &["x-goog-request-id", "x-request-id", "request-id"],
         clock,

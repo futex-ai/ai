@@ -22,6 +22,8 @@ pub enum Provider {
     Openai,
     /// Google Gemini.
     Google,
+    /// Google Gemini on Vertex AI.
+    Vertex,
     /// DeepSeek Chat Completions.
     Deepseek,
     /// Kimi Chat Completions.
@@ -36,10 +38,11 @@ pub enum Provider {
 
 impl Provider {
     /// Stable provider traversal order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Anthropic,
         Self::Openai,
         Self::Google,
+        Self::Vertex,
         Self::Deepseek,
         Self::Kimi,
         Self::Qwen,
@@ -53,6 +56,7 @@ impl Provider {
             Self::Anthropic => "anthropic",
             Self::Openai => "openai",
             Self::Google => "google",
+            Self::Vertex => "vertex",
             Self::Deepseek => "deepseek",
             Self::Kimi => "kimi",
             Self::Qwen => "qwen",

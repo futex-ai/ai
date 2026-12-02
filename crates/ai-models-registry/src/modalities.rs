@@ -1,11 +1,18 @@
 //! Feature-selected image, transcription, judgment, and video factories.
 
-#[cfg(any(feature = "google", feature = "openai", feature = "typesafe"))]
+#[cfg(any(
+    feature = "google",
+    feature = "openai",
+    feature = "typesafe",
+    feature = "vertex"
+))]
 use std::sync::Arc;
 
 use ai_interface::{
     DynAudioTranscriber, DynImageGenerator, DynJudgmentModel, DynVideoGenerator, ModelSpec,
 };
+#[cfg(feature = "vertex")]
+use ai_models_google::vertex;
 use json_http::DynJsonHttpClient;
 
 use crate::{BuildError, BuildResult, Modality, ProviderConfig};
@@ -25,6 +32,11 @@ pub(crate) fn image(
         ("openai", http, config) => Ok(Arc::new(
             ai_models_openai::OpenAiImageGenerator::from_config(http, spec.clone(), config),
         )),
+        #[cfg(feature = "vertex")]
+        ("vertex", http, config) => match vertex::image_from_config(http, spec.clone(), config) {
+            Ok(generator) => Ok(Arc::new(generator)),
+            Err(source) => Err(BuildError::vertex(source)),
+        },
         _ => Err(BuildError::UnsupportedModality {
             provider: spec.provider.clone(),
             modality: Modality::Image,

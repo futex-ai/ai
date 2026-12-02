@@ -1,9 +1,10 @@
 //! Per-part Gemini replay retains original signed boundaries and whitespace.
 
-use ai_interface::{ModelEvent, ProviderState};
+use ai_interface::{ModelEvent, ProviderId, ProviderState};
 
-use super::super::state::{
-    GoogleAssistantPart, GoogleFunctionCallContext, GooglePartState, GoogleStateScope,
+use super::super::{
+    api::GeminiApi,
+    state::{GoogleAssistantPart, GoogleFunctionCallContext, GooglePartState, GoogleStateScope},
 };
 use super::{part::AccumulatedPart, types::GoogleStreamError};
 
@@ -57,12 +58,13 @@ impl ReplayParts {
     pub(super) fn tool_state(
         &self,
         part_index: usize,
+        provider: ProviderId,
         model: &str,
-        unsigned_call: GoogleFunctionCallContext,
+        unsigned_call: Option<GoogleFunctionCallContext>,
     ) -> Result<ProviderState, GoogleStreamError> {
         let mut state = self.part_state(part_index);
-        state.unsigned_call = Some(unsigned_call);
-        match state.encode(model) {
+        state.unsigned_call = unsigned_call;
+        match state.encode(provider, model) {
             Ok(state) => Ok(state),
             Err(source) => Err(GoogleStreamError::SerializeState { source }),
         }
@@ -72,6 +74,7 @@ impl ReplayParts {
         &mut self,
         visible: &[AccumulatedPart],
         next_part_index: &mut usize,
+        api: GeminiApi,
         model: &str,
     ) -> Result<Vec<ModelEvent>, GoogleStreamError> {
         if !self
@@ -79,7 +82,12 @@ impl ReplayParts {
             .iter()
             .any(|part| part.original.thought_signature.is_some())
         {
-            return self.unsigned_state_events(visible, model);
+            return match api {
+                GeminiApi::Developer => {
+                    self.unsigned_state_events(visible, api.provider_id(), model)
+                }
+                GeminiApi::Vertex => Ok(Vec::new()),
+            };
         }
         let mut targets = visible
             .iter()
@@ -108,7 +116,7 @@ impl ReplayParts {
         }
         let mut events = Vec::new();
         for (part_index, reasoning) in targets {
-            let state = match self.part_state(part_index).encode(model) {
+            let state = match self.part_state(part_index).encode(api.provider_id(), model) {
                 Ok(state) => state,
                 Err(source) => return Err(GoogleStreamError::SerializeState { source }),
             };
@@ -132,6 +140,7 @@ impl ReplayParts {
     fn unsigned_state_events(
         &self,
         visible: &[AccumulatedPart],
+        provider: ProviderId,
         model: &str,
     ) -> Result<Vec<ModelEvent>, GoogleStreamError> {
         let mut text_indices = visible
@@ -149,7 +158,7 @@ impl ReplayParts {
         }
         let mut state = GooglePartState::new(Vec::new());
         state.scope = GoogleStateScope::NormalizedText;
-        let state = match state.encode(model) {
+        let state = match state.encode(provider, model) {
             Ok(state) => state,
             Err(source) => return Err(GoogleStreamError::SerializeState { source }),
         };

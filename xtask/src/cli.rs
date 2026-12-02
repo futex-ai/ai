@@ -26,9 +26,9 @@ pub(crate) enum Command {
     },
     /// Run a credential-free runtime construction smoke test.
     SmokeTest,
-    /// Record provider success scenarios with RECORD_API_KEY.
+    /// Record provider success scenarios with explicit credentials.
     RecordStreams {
-        /// Provider name: anthropic, openai, google, deepseek, kimi, qwen, minimax, xai.
+        /// Name of the provider to record. Vertex uses RECORD_VERTEX_* settings. Others use RECORD_API_KEY.
         #[arg(long)]
         provider: Provider,
     },

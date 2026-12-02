@@ -13,3 +13,9 @@ async fn google_image_catalog() {
 async fn openai_image_catalog() {
     run_catalog(LiveImageProvider::OpenAi).await;
 }
+
+#[tokio::test]
+#[ignore = "requires a live Vertex AI project, location, and access token"]
+async fn vertex_image_catalog() {
+    run_catalog(LiveImageProvider::Vertex).await;
+}

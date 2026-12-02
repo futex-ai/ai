@@ -1,0 +1,21 @@
+---
+source: crates/ai-testkit/tests/_tests_/conformance_tests.rs
+description: "Today's vertex adapter result for rate_limit using vertex/gemini-3.5-flash-lite synthetic recordings."
+expression: outcome
+---
+{
+  "steps": [
+    {
+      "kind": "error",
+      "events": [],
+      "error": {
+        "kind": "RateLimited",
+        "provider": "vertex",
+        "model_id": "gemini-3.5-flash-lite",
+        "message": "HTTP 429: Quota exceeded.",
+        "attempts": []
+      }
+    }
+  ],
+  "remaining_exchanges": 0
+}

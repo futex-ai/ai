@@ -6,7 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [features]
-default = ["anthropic", "deepseek", "google", "kimi", "minimax", "openai", "qwen", "typesafe", "xai"]
+default = ["anthropic", "deepseek", "google", "kimi", "minimax", "openai", "qwen", "typesafe", "vertex", "xai"]
 anthropic = ["dep:ai-models-anthropic"]
 deepseek = ["dep:ai-models-compat"]
 google = ["dep:ai-models-google"]
@@ -15,6 +15,7 @@ minimax = ["dep:ai-models-compat"]
 openai = ["dep:ai-models-openai"]
 qwen = ["dep:ai-models-compat"]
 typesafe = ["dep:ai-models-typesafe"]
+vertex = ["dep:ai-models-google"]
 xai = ["dep:ai-models-compat"]
 
 [dependencies]

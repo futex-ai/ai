@@ -21,9 +21,9 @@ Product libraries do not depend on this crate.
 
 ## What This Crate Does
 
-The providers are Anthropic, OpenAI, Google, DeepSeek, Kimi, Qwen,
-MiniMax, and xAI. The runner records every event of `Model::stream` and
-folds the events with the fold of `Model::complete`. xAI uses its
+The providers are Anthropic, OpenAI, Google Gemini, Vertex AI, DeepSeek,
+Kimi, Qwen, MiniMax, and xAI. The runner records every event of `Model::stream`
+and folds the events with the fold of `Model::complete`. xAI uses its
 synchronous path. No scenario uses a video adapter.
 
 Each provider starts with its first chat spec. The tool loop uses the first
@@ -60,7 +60,7 @@ It also checks for missing or extra requests.
 A mismatch names the provider, scenario, and zero-based exchange index.
 It shows both requests as pretty JSON.
 
-Agent conformance uses `text_turn` and `agent_tool_loop` for all eight
+Agent conformance uses `text_turn` and `agent_tool_loop` for all nine
 providers. Text turns reuse the model recordings. Agent tool loops have
 separate synthetic recordings. The agent keeps the original tool choice,
 appends the tool output envelope, and adds no user message. Each agent
@@ -84,14 +84,16 @@ Each JSON file has `source`, `catalog_model_id`, an optional `effort`, and
 `exchanges` fields. It can also have an optional `base_url` field.
 Replay applies that URL to `ProviderConfig`, including its path prefix.
 A trailing slash changes no endpoint. A file without `base_url` uses the
-provider default. Every existing synthetic recording names its current base
-URL. Recorded requests and responses keep their original values.
+provider default if one exists. Vertex requires a base URL. The recorder
+keeps the resolved Vertex host and location, and replaces the project path
+with `vertex-test`. It removes the project and credentials from captured
+payloads before it writes the file.
 `catalog_model_id` holds the `provider/model` text id of
 the spec, such as `anthropic/claude-sonnet-5`. The replay runner finds that
 text id in a combined catalog of the provider's chat specs.
 `source` is `synthetic` for hand-built fixtures and `recorded` for live runs.
-The set contains 48 model recording files and eight agent tool-loop files.
-All 56 files are synthetic.
+The set contains 54 model recording files and nine agent tool-loop files.
+All 63 files are synthetic.
 Each synthetic success payload follows the provider's documented response
 to the adapter's real request.
 DeepSeek and the first Qwen spec reject image input before transport.
@@ -104,7 +106,9 @@ defects. The schema scenarios show text deltas, because a call with a
 response schema emits text deltas like any other call.
 The events in the snapshots show the provider state of each part. The second
 recorded Anthropic and Google tool requests replay the signed thinking blocks
-and thought signatures in their original order. Anthropic requests use the
+and thought signatures in their original order. The Vertex model and agent
+tool loops record a signed tool call without an upstream ID. Their
+continuations send the tool name and signature. Anthropic requests use the
 max output of the spec.
 Rate-limit errors keep the provider message in the shared error core.
 Synthetic fixtures can be refreshed offline by wrapping their replay transport
@@ -125,11 +129,10 @@ To build an `agent_tool_loop` recording offline:
    Confirm that the continuation adds no user prompt.
 
 The legacy conversion test reads one stored version 1 assistant message for
-each provider from `tests/fixtures/version1/`. It reads the message through a
-converter from the registry. It replays the `tool_loop` recording with that
-converted message
-as the assistant message of the second step. Every outbound request must
-match its recorded exchange.
+each provider with that format from `tests/fixtures/version1/`. It reads
+the message through a converter from the registry. It replays the `tool_loop`
+recording with that converted message as the assistant message of the second
+step. Every outbound request must match its recorded exchange.
 
 Mixed version 1 request regressions use the real adapters with an in-memory
 transport. They check native content with only its converter and with all
@@ -147,6 +150,7 @@ Messages and request ids are synthetic examples, without account details.
 | Anthropic | [Error shapes and rate limits](https://platform.claude.com/docs/en/api/errors) |
 | OpenAI | [Error codes](https://developers.openai.com/api/docs/guides/error-codes) |
 | Google | [Gemini troubleshooting](https://ai.google.dev/gemini-api/docs/troubleshooting) |
+| Vertex AI | [API errors](https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/api-errors) |
 | DeepSeek | [Error codes](https://api-docs.deepseek.com/quick_start/error_codes/) |
 | Kimi | [Common error codes](https://platform.kimi.ai/docs/api/errors) |
 | Qwen | [Model Studio error codes](https://www.alibabacloud.com/help/en/model-studio/error-code) |
@@ -161,6 +165,9 @@ cargo test -p ai-testkit
 
 # Billable. Set RECORD_API_KEY in your shell before this command.
 cargo xtask record-streams --provider openai
+
+# Billable. See the xtask recorder setup for the Vertex settings.
+cargo xtask record-streams --provider vertex
 ```
 
 The recorder runs text, tool, schema, and image scenarios sequentially.
@@ -204,9 +211,9 @@ See `json-http` for the transport boundary's status and failure limits.
 - `src/runner.rs` implements `ConformanceRunner` and the shared request comparison.
 - `src/event_snapshot.rs` captures typed, sanitized model events for snapshots.
 - `src/outcome.rs` defines the event sequences and response or error results.
-- `tests/_tests_/conformance_tests.rs` snapshots all 48 model scenario pairs.
+- `tests/_tests_/conformance_tests.rs` snapshots all 54 model scenario pairs.
 - `tests/_tests_/agent_conformance_tests.rs` compares agent requests and snapshots
-  outcomes and appended messages for all 16 agent scenario pairs.
+  outcomes and appended messages for all 18 agent scenario pairs.
 - `tests/_tests_/agent_support.rs` builds registry adapters and executes agent turns.
 - `tests/_tests_/replay_need_tests.rs` checks replay for every required catalog effort.
 - `tests/_tests_/replay_support.rs` plays recorded responses and selects native

@@ -1,162 +1,50 @@
-//! Recorder writes each scenario through mocked transport and storage boundaries.
+//! Recorder uses the selected credentials and saves replayable exchanges.
 
-use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use ai_testkit::{
-    provider::{ModelFactory, Provider, ProviderModelFactory},
+    provider::{Provider, ProviderModelFactory},
     runner::{ConformanceRunner, ScenarioRunner},
     scenario::Scenario,
-    storage::{RecordingSource, RecordingStorage, RecordingStorageMock, ScenarioRecording},
+    storage::RecordingSource,
 };
-use json_http::{
-    DynJsonHttpSseStream, DynJsonHttpTransport, Error, JsonHttpRequest, JsonHttpSseEvent,
-    JsonHttpSseStreamMock, JsonHttpTransportMock,
-    test_support::{RecordedResponse, RecordingTransport},
-};
+use json_http::test_support::{RecordedBody, RecordedResponse};
 use serde_json::json;
-use unimock::{MockFn, Unimock, matching};
 
-use super::{
-    ProviderStreamRecorder, RecordingSummary, RecordingTransportFactory,
-    RecordingTransportFactoryMock, StreamRecorder,
-};
+use super::{RecordingSettings, RecordingSummary, recorder_test_support::capture_recordings};
 
 const KEY: &str = "sentinel-recorder-private-key";
-
-fn fixtures() -> VecDeque<RecordedResponse> {
-    let text = [
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../crates/ai-testkit/recordings/openai/tool_loop.json"
-        )),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../crates/ai-testkit/recordings/openai/schema_call.json"
-        )),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../crates/ai-testkit/recordings/openai/image_input.json"
-        )),
-    ];
-    text.into_iter()
-        .flat_map(|text| {
-            serde_json::from_str::<ScenarioRecording>(text)
-                .expect("fixture")
-                .exchanges
-                .into_iter()
-                .map(|exchange| exchange.response)
-        })
-        .collect()
-}
-
-fn mock_stream(response: RecordedResponse) -> DynJsonHttpSseStream {
-    let RecordedResponse::Sse { events, .. } = response else {
-        panic!("SSE fixture");
-    };
-    let events = Mutex::new(VecDeque::from(events));
-    Box::new(Unimock::new(
-        JsonHttpSseStreamMock::next
-            .each_call(matching!())
-            .answers_arc(Arc::new(move |_| {
-                Ok(events
-                    .lock()
-                    .expect("events lock")
-                    .pop_front()
-                    .map(|event| JsonHttpSseEvent {
-                        event: event.event,
-                        data: event.data.replace("Done", KEY),
-                    }))
-            })),
-    ))
-}
+const PROJECT: &str = "sentinel-cloud-project";
+const PROJECT_NUMBER: &str = "123456789012";
+const FIXTURE_URL: &str = "https://europe-west4-aiplatform.googleapis.com/v1/projects/vertex-test/locations/europe-west4/publishers/google";
 
 #[tokio::test]
 async fn writes_all_success_scenarios_and_preserves_errors_without_retries_or_secrets() {
-    let responses = Arc::new(Mutex::new(fixtures()));
-    let requests = Arc::new(Mutex::new(Vec::<JsonHttpRequest>::new()));
-    let requests_for_mock = requests.clone();
-    let responses_for_mock = responses.clone();
-    let upstream: DynJsonHttpTransport = Arc::new(Unimock::new(
-        JsonHttpTransportMock::execute_sse
-            .each_call(matching!(_))
-            .answers_arc(Arc::new(move |_, request| {
-                let mut requests = requests_for_mock.lock().expect("request lock");
-                requests.push(request.clone());
-                if requests.len() == 1 {
-                    return Err(Error::HttpStatus {
-                        headers: Default::default(),
-                        status: 429,
-                        body: json!({"error": {"message": KEY}}),
-                    });
-                }
-                Ok(mock_stream(
-                    responses_for_mock
-                        .lock()
-                        .expect("responses lock")
-                        .pop_front()
-                        .expect("one fixture per call"),
-                ))
-            })),
-    ));
-    let transports: Arc<dyn RecordingTransportFactory + Send + Sync> = Arc::new(Unimock::new(
-        RecordingTransportFactoryMock::create
-            .each_call(matching!(_))
-            .answers_arc(Arc::new(move |_, log| {
-                Arc::new(RecordingTransport::new(upstream.clone(), log))
-            })),
-    ));
-    let writes = Arc::new(Mutex::new(Vec::new()));
-    let writes_for_mock = writes.clone();
-    let storage: Arc<dyn RecordingStorage + Send + Sync> = Arc::new(Unimock::new(
-        RecordingStorageMock::write
-            .each_call(matching!(_, _, _))
-            .answers_arc(Arc::new(move |_, provider, scenario, recording| {
-                writes_for_mock.lock().expect("write lock").push((
-                    provider,
-                    scenario,
-                    recording.clone(),
-                ));
-                Ok(())
-            })),
-    ));
-    let models: Arc<dyn ModelFactory + Send + Sync> = Arc::new(ProviderModelFactory);
-    let runner: Arc<dyn ConformanceRunner + Send + Sync> =
-        Arc::new(ScenarioRunner::new(models.clone()));
-    let recorder: Arc<dyn StreamRecorder + Send + Sync> = Arc::new(ProviderStreamRecorder::new(
-        transports, models, runner, storage,
-    ));
-
-    let summary = recorder
-        .record(Provider::Openai, KEY)
-        .await
-        .expect("record each scenario");
-
+    let settings = RecordingSettings::read(Provider::Openai, &|name| {
+        assert_eq!(name, "RECORD_API_KEY");
+        Some(KEY.to_owned())
+    })
+    .expect("OpenAI settings");
+    let capture = capture_recordings(&settings, KEY).await;
+    assert_eq!(capture.requests.len(), 5);
     assert_eq!(
-        summary,
+        capture.summary,
         RecordingSummary {
             recorded: 4,
             failed: 1
         }
     );
     assert_eq!(
-        requests.lock().expect("request lock").len(),
-        5,
-        "the tool loop has two calls and no call is retried"
-    );
-    assert!(responses.lock().expect("response lock").is_empty());
-    let writes = writes.lock().expect("write lock");
-    assert_eq!(
-        writes
+        capture
+            .writes
             .iter()
             .map(|(provider, scenario, _)| (*provider, *scenario))
             .collect::<Vec<_>>(),
         Scenario::SUCCESS.map(|scenario| (Provider::Openai, scenario))
     );
-    for (_, _, recording) in &*writes {
+    for (_, _, recording) in &capture.writes {
         assert_eq!(recording.source, RecordingSource::Recorded);
+        assert_eq!(recording.base_url, None);
         assert!(
             !serde_json::to_string(recording)
                 .expect("JSON")
@@ -173,11 +61,74 @@ async fn writes_all_success_scenarios_and_preserves_errors_without_retries_or_se
         );
     }
     assert_eq!(
-        writes[0].2.exchanges[0].response,
+        capture.writes[0].2.exchanges[0].response,
         RecordedResponse::Json {
             headers: Default::default(),
             status: 429,
             body: json!({"error": {"message": "[redacted]"}})
         }
+    );
+}
+
+#[tokio::test]
+async fn records_vertex_with_separate_credentials_and_replays_a_sanitized_project() {
+    let settings = RecordingSettings::read(Provider::Vertex, &|name| {
+        Some(
+            match name {
+                "RECORD_VERTEX_PROJECT" => PROJECT,
+                "RECORD_VERTEX_LOCATION" => "europe-west4",
+                "RECORD_VERTEX_ACCESS_TOKEN" => KEY,
+                _ => panic!("unexpected settings lookup for {name}"),
+            }
+            .to_owned(),
+        )
+    })
+    .expect("Vertex settings");
+    let capture = capture_recordings(
+        &settings,
+        &format!("{PROJECT} {KEY} projects/{PROJECT_NUMBER}"),
+    )
+    .await;
+    assert_eq!(capture.requests.len(), 5);
+    for request in &capture.requests {
+        assert_eq!(
+            request.url,
+            format!(
+                "https://europe-west4-aiplatform.googleapis.com/v1/projects/{PROJECT}/locations/europe-west4/publishers/google/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"
+            )
+        );
+        assert_eq!(request.headers["Authorization"], format!("Bearer {KEY}"));
+    }
+    let runner = ScenarioRunner::new(Arc::new(ProviderModelFactory));
+    for (provider, scenario, recording) in &capture.writes {
+        assert_eq!(recording.base_url.as_deref(), Some(FIXTURE_URL));
+        let json = serde_json::to_string(recording).expect("JSON");
+        assert!(!json.contains(PROJECT));
+        assert!(!json.contains(PROJECT_NUMBER));
+        assert!(!json.contains(KEY));
+        let outcome = runner
+            .replay(*provider, *scenario, recording)
+            .await
+            .expect("replay sanitized Vertex recording");
+        assert_eq!(outcome.remaining_exchanges, 0);
+    }
+    let RecordedResponse::Json { body, headers, .. } = &capture.writes[0].2.exchanges[0].response
+    else {
+        panic!("recorded Vertex error response");
+    };
+    assert_eq!(
+        body["error"]["message"],
+        "[redacted] [redacted] projects/vertex-test"
+    );
+    assert_eq!(
+        headers.as_raw()["x-recorded-echo"],
+        "[redacted] [redacted] projects/vertex-test"
+    );
+    let Some(RecordedBody::Json(body)) = &capture.writes[1].2.exchanges[1].request.body else {
+        panic!("recorded Vertex continuation body");
+    };
+    assert_eq!(
+        body["contents"][1]["parts"][0]["functionCall"]["args"]["echo"],
+        "[redacted] [redacted] projects/vertex-test"
     );
 }

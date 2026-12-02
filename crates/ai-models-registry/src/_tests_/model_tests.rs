@@ -8,7 +8,10 @@ use serde_json::Value;
 
 use crate::{ProviderConfig, Registry};
 
-use super::{model_support::cases, support::unused_http};
+use super::{
+    model_support::cases,
+    support::{unused_http, with_required_route},
+};
 
 #[tokio::test]
 async fn model_factories_forward_replacement_config_and_keep_known_and_custom_specs() {
@@ -80,8 +83,8 @@ async fn model_factories_apply_the_custom_spec_capability_check_before_transport
     for case in cases() {
         let mut spec = case.custom;
         spec.supports_stop_sequences = false;
-        let registry = Registry::new(unused_http())
-            .with_provider(ProviderConfig::new(spec.provider.clone(), "registry-key"));
+        let config = ProviderConfig::new(spec.provider.clone(), "registry-key");
+        let registry = Registry::new(unused_http()).with_provider(with_required_route(config));
         let built = registry.model(&spec);
         assert!(built.is_ok(), "{}", spec.text_id());
         let model = built.unwrap();

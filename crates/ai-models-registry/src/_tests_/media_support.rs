@@ -11,7 +11,7 @@ use unimock::{MockFn, Unimock, matching};
 
 pub(super) type Requests = Arc<Mutex<Vec<JsonHttpRequest>>>;
 
-#[cfg(any(feature = "google", feature = "openai"))]
+#[cfg(any(feature = "google", feature = "openai", feature = "vertex"))]
 pub(super) fn json_client(body: Value) -> (DynJsonHttpClient, Requests) {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let transport = Unimock::new(

@@ -3,7 +3,7 @@
 use ai_interface::ImageGenerationError;
 use serde_json::json;
 
-use crate::google::google_tests::stream_support::error_context;
+use crate::google::{api::GeminiApi, google_tests::stream_support::error_context};
 
 use super::super::{
     error::{classify_request_error, classify_status},
@@ -14,6 +14,7 @@ use super::super::{
 fn prompt_blocks_are_content_policy_refusals() {
     let error = parse_response(
         &error_context("gemini-3.1-flash-image"),
+        GeminiApi::Developer,
         &Default::default(),
         "gemini-3.1-flash-image",
         json!({
@@ -45,6 +46,7 @@ fn documented_finish_reasons_are_content_policy_refusals() {
     ] {
         let error = parse_response(
             &error_context("gemini-3.1-flash-image"),
+            GeminiApi::Developer,
             &Default::default(),
             "gemini-3.1-flash-image",
             json!({"candidates": [{
@@ -64,6 +66,7 @@ fn no_image_and_other_finish_failures_stay_distinct() {
     assert!(matches!(
         parse_response(
             &error_context("gemini-3.1-flash-image"),
+            GeminiApi::Developer,
             &Default::default(),
             "gemini-3.1-flash-image",
             json!({"candidates": [{"finishReason": "NO_IMAGE"}]})
@@ -71,7 +74,7 @@ fn no_image_and_other_finish_failures_stay_distinct() {
         Err(ImageGenerationError::NoImage { ref core }) if core.kind == ai_interface::ErrorKind::InvalidOutput
     ));
     assert!(
-        matches!(parse_response(&error_context("gemini-3.1-flash-image"), &Default::default(), "gemini-3.1-flash-image", json!({"candidates": [{
+        matches!(parse_response(&error_context("gemini-3.1-flash-image"), GeminiApi::Developer, &Default::default(), "gemini-3.1-flash-image", json!({"candidates": [{
                 "finishReason": "IMAGE_OTHER",
                 "finishMessage": "generation failed"
             }]})), Err(ref error) if error.core().kind == ai_interface::ErrorKind::InvalidOutput && (error.core().message == "generation failed"))

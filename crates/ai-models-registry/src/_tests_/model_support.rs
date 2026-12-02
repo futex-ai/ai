@@ -15,7 +15,7 @@ use serde_json::json;
 pub(super) enum Wire {
     #[cfg(feature = "anthropic")]
     Anthropic,
-    #[cfg(feature = "google")]
+    #[cfg(any(feature = "google", feature = "vertex"))]
     Google,
     #[cfg(feature = "openai")]
     OpenAi,
@@ -68,7 +68,7 @@ impl ModelCase {
                 ),
                 event(json!({"type":"message_stop"})),
             ],
-            #[cfg(feature = "google")]
+            #[cfg(any(feature = "google", feature = "vertex"))]
             Wire::Google => vec![event(json!({"candidates":[{
                 "finishReason":"STOP","content":{"parts":[{"text":"Done"}]}
             }]}))],
@@ -170,6 +170,15 @@ pub(super) fn cases() -> Vec<ModelCase> {
             "Authorization",
             "/max_tokens",
             Wire::Compatible,
+        ),
+        #[cfg(feature = "vertex")]
+        ModelCase::new(
+            ai_models_google::vertex::GEMINI_3_5_FLASH_LITE,
+            &ai_models_google::vertex::CUSTOM_DEFAULTS,
+            "/models/{model}:streamGenerateContent?alt=sse",
+            "Authorization",
+            "/generationConfig/maxOutputTokens",
+            Wire::Google,
         ),
     ]
 }

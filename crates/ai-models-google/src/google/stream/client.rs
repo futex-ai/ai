@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use ai_interface::{
     DynModelEventStream, Effort, ErrorKind, ModelError, ModelEvent, ModelEventStream, ModelResult,
-    StructuredOutputSchema,
+    ModelSpec, StructuredOutputSchema,
 };
 use ai_models_core::{
     ErrorContext, classify_json_http_error, classify_json_http_stream_error, classify_stream_error,
@@ -12,7 +12,7 @@ use ai_models_core::{
 use async_trait::async_trait;
 use json_http::{DynJsonHttpSseStream, JsonHttpHeaders};
 
-use crate::google::response;
+use crate::google::{api::GeminiApi, response};
 
 use super::{
     accumulator::GoogleStreamAccumulator,
@@ -22,25 +22,28 @@ use super::{
 pub(in crate::google) fn open(
     stream: DynJsonHttpSseStream,
     context: ErrorContext,
-    catalog_model_id: String,
-    provider_model_id: String,
+    api: GeminiApi,
+    spec: &ModelSpec,
     thinking_level: Option<Effort>,
     synthetic_tool_call_scope: String,
     response_schema: Option<StructuredOutputSchema>,
 ) -> DynModelEventStream {
     let response_headers = stream.headers().clone();
     let context = context.for_response(&response_headers);
+    let provider_model_id = spec.provider_model_id.to_string();
     Box::new(GoogleEventStream {
+        api,
         context,
         response_headers,
         stream: Some(stream),
         accumulator: GoogleStreamAccumulator::new(
+            api,
             synthetic_tool_call_scope,
             provider_model_id.clone(),
         ),
         pending: VecDeque::new(),
         events_received: 0,
-        catalog_model_id,
+        catalog_model_id: spec.text_id(),
         provider_model_id,
         thinking_level,
         response_schema,
@@ -48,6 +51,7 @@ pub(in crate::google) fn open(
 }
 
 struct GoogleEventStream {
+    api: GeminiApi,
     context: ErrorContext,
     response_headers: JsonHttpHeaders,
     stream: Option<DynJsonHttpSseStream>,
@@ -92,6 +96,7 @@ impl GoogleEventStream {
                     };
                     let terminal = response::terminal_events(
                         &self.context,
+                        self.api,
                         &self.catalog_model_id,
                         &self.provider_model_id,
                         self.thinking_level,

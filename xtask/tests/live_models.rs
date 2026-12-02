@@ -2,6 +2,8 @@
 
 #[path = "live_models/event_tests.rs"]
 mod event_tests;
+#[path = "support/live_vertex.rs"]
+mod live_vertex;
 #[path = "live_models/marker_retry_tests.rs"]
 mod marker_retry_tests;
 #[path = "live_models/provider_tests.rs"]
@@ -12,11 +14,15 @@ mod runner_tests;
 mod tool_choice_tests;
 #[path = "live_models/validation_tests.rs"]
 mod validation_tests;
+#[path = "live_models/vertex_tool_tests.rs"]
+mod vertex_tool_tests;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use ai_interface::ModelFeature;
+use ai_models_google::vertex;
+use ai_models_registry::Registry;
 use json_http::{JsonHttpClient, ReqwestJsonHttpClient};
 
 use self::provider_tests::LiveProvider;
@@ -34,6 +40,7 @@ fn covers_every_real_provider() {
         ai_models_compat::minimax::PROVIDER_ID,
         ai_models_openai::PROVIDER_ID,
         ai_models_compat::qwen::PROVIDER_ID,
+        vertex::PROVIDER_ID,
         ai_models_compat::xai::PROVIDER_ID,
     ]);
     let actual = LiveProvider::ALL
@@ -64,9 +71,11 @@ fn covers_every_real_provider() {
             !chat_catalog.is_empty(),
             "{provider:?} chat catalog must not be empty"
         );
-        let auth = provider.auth("credential-free-construction-key".to_owned());
+        let registry = Registry::new(client.clone()).with_provider(provider.placeholder_config());
         for model in &chat_catalog {
-            let _model = provider.build(client.clone(), auth.clone(), model);
+            let _model = registry
+                .model(model)
+                .expect("registered model provider and config");
         }
     }
 }
@@ -175,6 +184,18 @@ async fn openai_catalog() {
 #[ignore = "requires a live QwenCloud API credential for the streaming catalog"]
 async fn qwen_catalog() {
     run_live_provider(LiveProvider::Qwen).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a live Vertex AI project, location, and access token"]
+async fn vertex_catalog() {
+    run_live_provider(LiveProvider::Vertex).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a live Vertex AI project, location, and access token"]
+async fn vertex_tool_round_trip() {
+    vertex_tool_tests::run_tool_round_trip().await;
 }
 
 #[tokio::test]

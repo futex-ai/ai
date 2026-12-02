@@ -1,0 +1,178 @@
+---
+source: crates/ai-testkit/tests/_tests_/conformance_tests.rs
+description: "Today's vertex adapter result for tool_loop using vertex/gemini-3.5-flash-lite synthetic recordings."
+expression: outcome
+---
+{
+  "steps": [
+    {
+      "kind": "response",
+      "events": [
+        {
+          "ToolCallStart": {
+            "part_index": 0,
+            "id": "vertex_function_call:365f3b80c3dccff7",
+            "name": "lookup",
+            "operation_id": "vertex_function_call:365f3b80c3dccff7"
+          }
+        },
+        {
+          "ToolCallArgumentsDelta": {
+            "part_index": 0,
+            "delta": "{\"id\":7}"
+          }
+        },
+        {
+          "ToolCallEnd": {
+            "part_index": 0,
+            "provider_state": {
+              "provider": "vertex",
+              "model": "gemini-3.5-flash-lite",
+              "version": 1,
+              "payload": {
+                "parts": [
+                  {
+                    "functionCall": {
+                      "args": {
+                        "id": 7
+                      },
+                      "name": "lookup"
+                    },
+                    "thoughtSignature": "dmVydGV4LXN5bnRoZXRpYy1zaWduYXR1cmU="
+                  }
+                ],
+                "scope": "part"
+              }
+            }
+          }
+        },
+        {
+          "Usage": {
+            "usage": {
+              "input_tokens": 15,
+              "output_tokens": 9,
+              "cached_input_tokens": 5,
+              "reasoning_tokens": 4,
+              "total_tokens": 33,
+              "estimated_cost_microusd": 0
+            }
+          }
+        },
+        {
+          "Finish": {
+            "finish_reason": "ToolCalls",
+            "provider": "vertex",
+            "model_id": "gemini-3.5-flash-lite",
+            "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+            "effort": "low"
+          }
+        }
+      ],
+      "response": {
+        "provider": "vertex",
+        "model_id": "gemini-3.5-flash-lite",
+        "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+        "effort": "low",
+        "parts": [
+          {
+            "type": "tool_call",
+            "call_id": "vertex_function_call:365f3b80c3dccff7",
+            "tool_name": "lookup",
+            "arguments": {
+              "id": 7
+            },
+            "operation_id": "vertex_function_call:365f3b80c3dccff7",
+            "provider_state": {
+              "provider": "vertex",
+              "model": "gemini-3.5-flash-lite",
+              "version": 1,
+              "payload": {
+                "parts": [
+                  {
+                    "functionCall": {
+                      "args": {
+                        "id": 7
+                      },
+                      "name": "lookup"
+                    },
+                    "thoughtSignature": "dmVydGV4LXN5bnRoZXRpYy1zaWduYXR1cmU="
+                  }
+                ],
+                "scope": "part"
+              }
+            }
+          }
+        ],
+        "finish_reason": "ToolCalls",
+        "usage": {
+          "input_tokens": 15,
+          "output_tokens": 9,
+          "cached_input_tokens": 5,
+          "reasoning_tokens": 4,
+          "total_tokens": 33,
+          "estimated_cost_microusd": 0
+        }
+      }
+    },
+    {
+      "kind": "response",
+      "events": [
+        {
+          "TextDelta": {
+            "part_index": 0,
+            "delta": "Do"
+          }
+        },
+        {
+          "TextDelta": {
+            "part_index": 0,
+            "delta": "ne"
+          }
+        },
+        {
+          "Usage": {
+            "usage": {
+              "input_tokens": 15,
+              "output_tokens": 9,
+              "cached_input_tokens": 5,
+              "reasoning_tokens": 4,
+              "total_tokens": 33,
+              "estimated_cost_microusd": 0
+            }
+          }
+        },
+        {
+          "Finish": {
+            "finish_reason": "Stop",
+            "provider": "vertex",
+            "model_id": "gemini-3.5-flash-lite",
+            "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+            "effort": "low"
+          }
+        }
+      ],
+      "response": {
+        "provider": "vertex",
+        "model_id": "gemini-3.5-flash-lite",
+        "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+        "effort": "low",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Done"
+          }
+        ],
+        "finish_reason": "Stop",
+        "usage": {
+          "input_tokens": 15,
+          "output_tokens": 9,
+          "cached_input_tokens": 5,
+          "reasoning_tokens": 4,
+          "total_tokens": 33,
+          "estimated_cost_microusd": 0
+        }
+      }
+    }
+  ],
+  "remaining_exchanges": 0
+}

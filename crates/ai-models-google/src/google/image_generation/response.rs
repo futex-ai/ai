@@ -10,11 +10,9 @@ use json_http::JsonHttpHeaders;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::google::error_context::embedded_status;
+use crate::google::{api::GeminiApi, error_context::embedded_status};
 
 use super::error::classify_status;
-
-const PROVIDER: &str = "google";
 
 #[derive(Deserialize)]
 struct GoogleImageResponse {
@@ -82,14 +80,15 @@ struct GoogleImageUsage {
 
 pub(super) fn parse_response(
     context: &ErrorContext,
+    api: GeminiApi,
     headers: &JsonHttpHeaders,
     model_id: &str,
     body: Value,
 ) -> ImageGenerationResult<ImageGenerationResponse> {
     let Some(status) = embedded_status(&body) else {
-        return parse_image(context, model_id, body);
+        return parse_image(context, api, model_id, body);
     };
-    match parse_image(context, model_id, body.clone()) {
+    match parse_image(context, api, model_id, body.clone()) {
         Ok(response) => Ok(response),
         Err(error) => {
             let classified = classify_status(context, status, headers, &body);
@@ -108,6 +107,7 @@ pub(super) fn parse_response(
 
 fn parse_image(
     context: &ErrorContext,
+    api: GeminiApi,
     model_id: &str,
     body: Value,
 ) -> ImageGenerationResult<ImageGenerationResponse> {
@@ -120,13 +120,13 @@ fn parse_image(
             ));
         }
     };
-    if let Some(error) = prompt_feedback_error(context, parsed.prompt_feedback.as_ref()) {
+    if let Some(error) = prompt_feedback_error(context, api, parsed.prompt_feedback.as_ref()) {
         return Err(error);
     }
     let usage = parsed.usage_metadata.unwrap_or_default();
     let mut provider_failure = None;
     for candidate in parsed.candidates {
-        if let Some(error) = candidate_finish_error(context, &candidate) {
+        if let Some(error) = candidate_finish_error(context, api, &candidate) {
             match error {
                 ImageGenerationError::NoImage { .. } => continue,
                 error if error.core().kind == ErrorKind::ContentPolicy => return Err(error),
@@ -171,7 +171,7 @@ fn parse_image(
                 });
             }
             return Ok(ImageGenerationResponse {
-                provider: PROVIDER.to_owned(),
+                provider: api.provider_id().to_string(),
                 model_id: model_id.to_owned(),
                 image: GeneratedImage { data, mime_type },
                 revised_prompt: None,
@@ -189,6 +189,7 @@ fn parse_image(
 
 fn prompt_feedback_error(
     context: &ErrorContext,
+    api: GeminiApi,
     feedback: Option<&GooglePromptFeedback>,
 ) -> Option<ImageGenerationError> {
     let feedback = feedback?;
@@ -201,7 +202,8 @@ fn prompt_feedback_error(
     if matches!(
         reason,
         "SAFETY" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "IMAGE_SAFETY"
-    ) {
+    ) || api.is_model_armor(reason)
+    {
         return Some(ImageGenerationError::new(
             context.core(ErrorKind::ContentPolicy, message),
         ));
@@ -213,6 +215,7 @@ fn prompt_feedback_error(
 
 fn candidate_finish_error(
     context: &ErrorContext,
+    api: GeminiApi,
     candidate: &GoogleImageCandidate,
 ) -> Option<ImageGenerationError> {
     let reason = candidate.finish_reason.as_deref()?;
@@ -229,7 +232,7 @@ fn candidate_finish_error(
         .as_deref()
         .unwrap_or(reason)
         .to_owned();
-    if is_policy_finish_reason(reason) {
+    if is_policy_finish_reason(reason) || api.is_model_armor(reason) {
         return Some(ImageGenerationError::new(
             context.core(ErrorKind::ContentPolicy, message),
         ));

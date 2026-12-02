@@ -1,0 +1,75 @@
+---
+source: crates/ai-testkit/tests/_tests_/agent_conformance_tests.rs
+description: vertex agent_tool_loop agent outcome and appended messages from synthetic responses.
+expression: "(outcome, messages)"
+---
+(
+    Completed {
+        structured_output: None,
+        assistant_message: "Done",
+        steps_taken: 2,
+    },
+    [
+        ConversationMessage {
+            role: Assistant,
+            parts: [
+                ToolCall {
+                    call_id: "vertex_function_call:365f3b80c3dccff7",
+                    tool_name: "lookup",
+                    arguments: Object {
+                        "id": Number(7),
+                    },
+                    operation_id: Some(
+                        "vertex_function_call:365f3b80c3dccff7",
+                    ),
+                    provider_state: Some(
+                        ProviderState {
+                            provider: ProviderId(
+                                "vertex",
+                            ),
+                            model: "gemini-3.5-flash-lite",
+                            version: 1,
+                            payload: {
+                                "parts": Array [
+                                    Object {
+                                        "functionCall": Object {
+                                            "args": Object {
+                                                "id": Number(7),
+                                            },
+                                            "name": String("lookup"),
+                                        },
+                                        "thoughtSignature": String("dmVydGV4LXN5bnRoZXRpYy1zaWduYXR1cmU="),
+                                    },
+                                ],
+                                "scope": String("part"),
+                            },
+                        },
+                    ),
+                },
+            ],
+            name: None,
+        },
+        ConversationMessage {
+            role: Tool,
+            parts: [
+                ToolResult {
+                    call_id: "vertex_function_call:365f3b80c3dccff7",
+                    tool_name: "lookup",
+                    content: "{\"type\":\"tool_output\",\"tool_name\":\"lookup\",\"output\":{\"value\":7},\"total_bytes\":11,\"truncated\":false}",
+                    provider_state: None,
+                },
+            ],
+            name: None,
+        },
+        ConversationMessage {
+            role: Assistant,
+            parts: [
+                Text {
+                    text: "Done",
+                    provider_state: None,
+                },
+            ],
+            name: None,
+        },
+    ],
+)

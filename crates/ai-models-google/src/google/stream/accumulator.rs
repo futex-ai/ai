@@ -4,7 +4,7 @@ use ai_interface::ModelEvent;
 use ai_models_core::synthetic_tool_call_id;
 use serde_json::{Map, Value};
 
-use super::super::state::GoogleFunctionCallContext;
+use super::super::{api::GeminiApi, state::GoogleFunctionCallContext};
 
 use super::{
     part::AccumulatedPart,
@@ -17,6 +17,7 @@ use super::{
 
 #[derive(Debug, Default)]
 pub(super) struct GoogleStreamAccumulator {
+    api: GeminiApi,
     candidate_seen: bool,
     visible_parts: Vec<AccumulatedPart>,
     replay_parts: ReplayParts,
@@ -31,8 +32,9 @@ pub(super) struct GoogleStreamAccumulator {
 }
 
 impl GoogleStreamAccumulator {
-    pub(super) fn new(synthetic_tool_call_scope: String, model_id: String) -> Self {
+    pub(super) fn new(api: GeminiApi, synthetic_tool_call_scope: String, model_id: String) -> Self {
         Self {
+            api,
             synthetic_tool_call_scope,
             model_id,
             ..Self::default()
@@ -78,7 +80,7 @@ impl GoogleStreamAccumulator {
                             Some(id) => (id, None),
                             None => {
                                 let id = synthetic_tool_call_id(
-                                    "google_function_call:",
+                                    self.api.synthetic_tool_call_prefix(),
                                     &self.synthetic_tool_call_scope,
                                     self.tool_call_count,
                                     &call.name,
@@ -94,12 +96,13 @@ impl GoogleStreamAccumulator {
                             .append(original, index == 0, Some(part_index));
                         let provider_state = Some(self.replay_parts.tool_state(
                             part_index,
+                            self.api.provider_id(),
                             &self.model_id,
-                            GoogleFunctionCallContext {
+                            (self.api == GeminiApi::Developer).then(|| GoogleFunctionCallContext {
                                 id: Some(id.clone()),
                                 name: call.name.clone(),
                                 args: Some(input),
-                            },
+                            }),
                         )?);
                         events.extend([
                             ModelEvent::ToolCallStart {
@@ -178,6 +181,7 @@ impl GoogleStreamAccumulator {
             state_events: self.replay_parts.state_events(
                 &self.visible_parts,
                 &mut self.next_part_index,
+                self.api,
                 &self.model_id,
             )?,
             candidate_seen: self.candidate_seen,

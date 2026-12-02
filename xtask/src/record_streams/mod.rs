@@ -2,3 +2,5 @@
 
 pub(crate) mod command;
 mod recorder;
+mod settings;
+mod vertex_fixture;

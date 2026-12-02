@@ -160,6 +160,14 @@ a response that fails to parse: that failure takes the kind of the HTTP
 status that the number names. A response with a valid final image stays a
 success, also when its body holds an extra top-level `error`.
 
+## Vertex AI mapping
+
+Vertex provides `vertex/gemini-3.1-flash-image` for image generation and
+editing. It uses the same content parts, result, and usage as the Gemini
+Developer API. The
+[Vertex image contract](vertex-ai.md#images) gives the endpoint, request
+format, and additional moderation result.
+
 ## Verification
 
 Unit tests are credential-free and cover DTO serde/defaults, the deterministic
@@ -167,8 +175,9 @@ mock, routing feature, request mapping, response/usage parsing, thought-image
 filtering, non-empty image enforcement, tracked internal-error metadata, every
 error class, OpenAI transport/auth behavior, and catalog metadata. The
 centralized `xtask/tests/live_images/mod.rs` suite owns ignored, catalog-driven
-Google and OpenAI production-API checks. It validates provider/model identity,
-non-empty bytes, supported MIME types, and matching PNG/JPEG/WebP signatures.
+Google, OpenAI, and Vertex production-API checks. It validates provider/model
+identity, non-empty bytes, supported MIME types, and matching PNG/JPEG/WebP
+signatures.
 Ordinary workspace checks compile the ignored cases and run their registry,
 runner, retry, validation, and workflow guards without credentials or network
 access.

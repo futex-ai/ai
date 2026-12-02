@@ -21,9 +21,15 @@ use unimock::Unimock;
 async fn converted_version_one_tool_loops_send_the_original_recorded_requests() {
     let storage =
         FileRecordingStorage::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("recordings"));
-    let runner = ScenarioRunner::new(Arc::new(ConvertedHistoryFactory));
     for provider in Provider::ALL {
+        let Some(fixture) = legacy_fixture(provider) else {
+            continue;
+        };
         let recording = storage.load(provider, Scenario::ToolLoop).unwrap().unwrap();
+        let assistant = converter()
+            .read(serde_json::from_str(fixture).unwrap())
+            .unwrap();
+        let runner = ScenarioRunner::new(Arc::new(ConvertedHistoryFactory { assistant }));
         let outcome = runner
             .replay(provider, Scenario::ToolLoop, &recording)
             .await
@@ -40,7 +46,9 @@ fn converter() -> LegacyMessageConverter {
     .converter()
 }
 
-struct ConvertedHistoryFactory;
+struct ConvertedHistoryFactory {
+    assistant: ConversationMessage,
+}
 
 impl ModelFactory for ConvertedHistoryFactory {
     fn build(
@@ -50,10 +58,9 @@ impl ModelFactory for ConvertedHistoryFactory {
         client: DynJsonHttpClient,
         config: ProviderConfig,
     ) -> ai_testkit::error::Result<DynModel> {
-        let value = serde_json::from_str(legacy_fixture(provider)).unwrap();
         Ok(Arc::new(ConvertedHistoryModel {
             inner: ProviderModelFactory.build(provider, id, client, config)?,
-            assistant: converter().read(value).unwrap(),
+            assistant: self.assistant.clone(),
         }))
     }
 }
@@ -76,17 +83,18 @@ impl Model for ConvertedHistoryModel {
     }
 }
 
-fn legacy_fixture(provider: Provider) -> &'static str {
-    match provider {
+fn legacy_fixture(provider: Provider) -> Option<&'static str> {
+    Some(match provider {
         Provider::Anthropic => include_str!("../fixtures/version1/anthropic_tool_loop.json"),
         Provider::Openai => include_str!("../fixtures/version1/openai_tool_loop.json"),
         Provider::Google => include_str!("../fixtures/version1/google_tool_loop.json"),
+        Provider::Vertex => return None,
         Provider::Deepseek => include_str!("../fixtures/version1/deepseek_tool_loop.json"),
         Provider::Kimi => include_str!("../fixtures/version1/kimi_tool_loop.json"),
         Provider::Qwen => include_str!("../fixtures/version1/qwen_tool_loop.json"),
         Provider::Minimax => include_str!("../fixtures/version1/minimax_tool_loop.json"),
         Provider::Xai => include_str!("../fixtures/version1/xai_tool_loop.json"),
-    }
+    })
 }
 
 #[cfg(test)]

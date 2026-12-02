@@ -1,19 +1,20 @@
-//! Google image generation transport client.
+//! Gemini image generation transport client.
 
 use std::{sync::Arc, time::Duration};
 
 use ai_interface::{
-    ImageGenerationRequest, ImageGenerationResponse, ImageGenerationResult, ImageGenerator,
-    ModelSpec,
+    ErrorKind, ImageGenerationError, ImageGenerationRequest, ImageGenerationResponse,
+    ImageGenerationResult, ImageGenerator, ModelSpec,
 };
-use ai_models_core::{ApiKeyScheme, Clock, ProviderConfig, SuccessfulResponse, SystemClock};
+use ai_models_core::{Clock, ProviderConfig, SuccessfulResponse, SystemClock};
 use async_trait::async_trait;
 use json_http::{DynJsonHttpAuth, DynJsonHttpClient};
 
-use crate::{
-    PROVIDER_ID,
-    google::{GOOGLE_API_BASE_URL, error_context},
+use crate::google::{
+    api::{GeminiApi, GeminiCall},
+    error_context,
 };
+use crate::{PROVIDER_ID, vertex::is_http_endpoint};
 
 use super::{
     error::{classify_request_error, classify_status},
@@ -23,7 +24,7 @@ use super::{
 
 const DEFAULT_IMAGE_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Google-backed `ai_interface::ImageGenerator` implementation.
+/// Gemini image generator for the shared image interface.
 #[derive(Clone)]
 pub struct GoogleImageGenerator {
     http_client: DynJsonHttpClient,
@@ -32,16 +33,29 @@ pub struct GoogleImageGenerator {
     endpoint_override: Option<String>,
     pub(super) timeout: Duration,
     clock: Arc<dyn Clock>,
+    api: GeminiApi,
 }
 
 impl GoogleImageGenerator {
-    /// Builds a Google image generator from shared provider settings.
+    /// Builds a Gemini Developer API image generator from shared provider settings.
     pub fn from_config(
         http_client: DynJsonHttpClient,
         spec: ModelSpec,
         config: ProviderConfig,
     ) -> Self {
         Self::with_config(http_client, spec.provider_model_id.into_owned(), config)
+    }
+
+    /// Builds an image generator on a validated Vertex publisher route.
+    pub(crate) fn from_vertex_config(
+        http_client: DynJsonHttpClient,
+        spec: ModelSpec,
+        config: ProviderConfig,
+    ) -> Self {
+        Self {
+            api: GeminiApi::Vertex,
+            ..Self::from_config(http_client, spec, config)
+        }
     }
 
     /// Builds a Google image generator from an injected client and explicit API key.
@@ -84,6 +98,7 @@ impl GoogleImageGenerator {
                 .total_timeout
                 .unwrap_or(DEFAULT_IMAGE_TIMEOUT),
             clock: Arc::new(SystemClock),
+            api: GeminiApi::Developer,
             config,
         }
     }
@@ -108,10 +123,8 @@ impl GoogleImageGenerator {
 
     pub(super) fn endpoint(&self) -> String {
         self.endpoint_override.clone().unwrap_or_else(|| {
-            self.config.endpoint(
-                GOOGLE_API_BASE_URL,
-                &format!("/v1/models/{}:generateContent", self.model_id),
-            )
+            self.api
+                .endpoint(&self.config, &self.model_id, GeminiCall::Image)
         })
     }
 }
@@ -122,20 +135,26 @@ impl ImageGenerator for GoogleImageGenerator {
         &self,
         request: &ImageGenerationRequest,
     ) -> ImageGenerationResult<ImageGenerationResponse> {
-        let context = error_context::new(&self.model_id, self.clock.clone());
+        let context = error_context::for_api(self.api, &self.model_id, self.clock.clone());
         self.config.capture_secrets(&context);
-        let body = build_request(&context, request)?;
+        let endpoint = self.endpoint();
+        if self.api == GeminiApi::Vertex
+            && self.endpoint_override.is_some()
+            && !is_http_endpoint(&endpoint)
+        {
+            return Err(ImageGenerationError::new(
+                context.core(ErrorKind::InvalidRequest, "invalid Vertex AI endpoint"),
+            ));
+        }
+        let body = build_request(&context, self.api, request)?;
         let request = match self
             .config
             .apply_headers(
                 self.http_client
-                    .post(&self.endpoint())
-                    .auth(
-                        context
-                            .capture_auth(self.config.auth(ApiKeyScheme::Header("x-goog-api-key"))),
-                    )
+                    .post(&endpoint)
+                    .auth(context.capture_auth(self.config.auth(self.api.auth_scheme())))
                     .timeout(self.timeout),
-                &self.endpoint(),
+                &endpoint,
             )
             .json(body)
         {
@@ -158,6 +177,12 @@ impl ImageGenerator for GoogleImageGenerator {
             }
         };
         let context = context.for_response(&response.headers);
-        parse_response(&context, &response.headers, &self.model_id, response.body)
+        parse_response(
+            &context,
+            self.api,
+            &response.headers,
+            &self.model_id,
+            response.body,
+        )
     }
 }

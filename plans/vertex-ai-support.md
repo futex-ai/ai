@@ -13,6 +13,7 @@ operation polling method and response format.
 
 - **User direction, 2026-12-02.** Cal requested a Vertex AI plan and allowed
   a separate adapter if that design fits better.
+- **User approval, 2026-12-02.** Cal asked to implement this plan.
 - **Design call, 2026-12-02.** Add a `vertex` provider to
   `ai-models-google`. Give it an independent registry feature and catalog.
   Reuse native Gemini request, stream, and image mapping where the wire
@@ -57,6 +58,7 @@ operation polling method and response format.
 
 ## Contract owners
 
+- Vertex routes, streaming, replay, and image mapping. [Vertex AI](../docs/protocol/vertex-ai.md)
 - Adapter settings and construction. [Provider registry](../docs/protocol/provider-registry.md)
 - Adapter boundaries. [Architecture](../docs/architecture.md)
 - Model metadata and controls. [Model capabilities](../docs/protocol/model-capabilities.md)
@@ -68,18 +70,18 @@ operation polling method and response format.
 
 Depends on: none
 
-- [ ] Specify the Vertex provider ID, standard publisher routes, Cloud
+- [x] Specify the Vertex provider ID, standard publisher routes, Cloud
       project and location inputs, and host-supplied auth. Describe global
       and regional routing. Require an explicit location. Specify the
       typed build error for a configured Vertex provider with no route.
-- [ ] Specify Vertex stream, replay, error, and image behavior in the
+- [x] Specify Vertex stream, replay, error, and image behavior in the
       existing protocol docs. Record the supported model controls from
       Vertex's v1 schema and model pages. List the model and location
       combinations that Google supports.
-- [ ] Define Vertex credential isolation in the live-test protocols.
+- [x] Define Vertex credential isolation in the live-test protocols.
       Specify the ignored local suites as the starting coverage if
       CI still needs Vertex credentials.
-- [ ] Update the workspace README and document setup in the Google and
+- [x] Update the workspace README and document setup in the Google and
       registry crate READMEs. Update the adapter description in
       `docs/architecture.md`. Include a local access-token example, a
       production auth hook with a bounded refresh, and Cloud prerequisites.
@@ -88,26 +90,26 @@ Depends on: none
 
 Depends on: 1
 
-- [ ] Add a Vertex configuration helper that validates project and location
+- [x] Add a Vertex configuration helper that validates project and location
       and takes the existing `DynJsonHttpAuth`. Build a `ProviderConfig`
       with the `vertex` identity and a publisher resource prefix.
       Derive the host from the location, including Google's distinct hosts
       for global, US, and EU endpoints. A proxy override supplies the
       full request prefix through the existing base URL setting.
-- [ ] Build Vertex POST requests from the configured prefix
+- [x] Build Vertex POST requests from the configured prefix
       `/v1/projects/{project}/locations/{location}/publishers/google`
       and the suffix `/models/{model}:streamGenerateContent?alt=sse`.
       Return a typed registry build error if Vertex has no base URL.
       Validate the short model name before dispatch. Keep construction
       free of I/O. Apply the host auth hook and provider timeouts at
       request time.
-- [ ] Apply Vertex v1 field rules to tools, thought signatures, schemas,
+- [x] Apply Vertex v1 field rules to tools, thought signatures, schemas,
       and thinking controls. Use the documented enum spelling and
       schema fields. Use local IDs to correlate runtime calls and results.
       Preserve the provider's call order and thought signatures.
       Echo upstream call IDs when supplied. Use names and call order when
       Vertex supplies no IDs. Keep local IDs out of Vertex requests.
-- [ ] Carry the provider ID through finish events, typed errors, and stored
+- [x] Carry the provider ID through finish events, typed errors, and stored
       replay state. Replay Vertex signatures and tool calls on Vertex.
       Follow the shared portable replay rules for history from other
       providers. A history that changes providers mid-turn can lack
@@ -117,7 +119,7 @@ Depends on: 1
       version 1 conversion and replay tests against the shared mapping.
       Check that a Google-to-Vertex switch sends portable tool parts
       and keeps Google signatures out of Vertex requests.
-- [ ] Add offline tests for the request URL and credentials, a streamed tool
+- [x] Add offline tests for the request URL and credentials, a streamed tool
       round trip, structured output, and advertised media input. Check
       typed authorization, rate-limit, and model errors. Use the shared
       redaction and origin controls. Map a `MODEL_ARMOR` stop to a
@@ -128,20 +130,20 @@ Depends on: 1
 
 Depends on: 2
 
-- [ ] Register `vertex` in `Registry::model` and in catalog composition.
+- [x] Register `vertex` in `Registry::model` and in catalog composition.
       Add Vertex chat specs and custom defaults to the capability matrix
       inputs. Regenerate it with `cargo xtask capability-matrix`.
-- [ ] Prove that one registry can build Google and Vertex models with the
+- [x] Prove that one registry can build Google and Vertex models with the
       same upstream model name and send each to its own endpoint with its
       own credentials. Build with the Vertex feature alone.
-- [ ] Add Vertex to the offline conformance harness in `ai-testkit`.
+- [x] Add Vertex to the offline conformance harness in `ai-testkit`.
       Supply Vertex requests and responses for its model, agent, and
       catalog replay checks. Reuse fixture data where the wire fields
       agree. Keep version 1 conversion coverage on providers with a
       version 1 format. Give the opt-in recorder explicit Vertex project,
       location, and auth inputs. Save a replayable base URL with sanitized
       project data in shared fixtures.
-- [ ] Extend `cargo xtask smoke-test` to construct a Vertex model with
+- [x] Extend `cargo xtask smoke-test` to construct a Vertex model with
       placeholder settings. Register Vertex in the existing ignored
       live-model suite with explicit project, location, and Cloud auth.
       Use Vertex-specific environment variables so other live providers
@@ -151,18 +153,18 @@ Depends on: 2
 
 Depends on: 3
 
-- [ ] Add the Vertex image spec and route it through `Registry::image`.
+- [x] Add the Vertex image spec and route it through `Registry::image`.
       Regenerate the capability matrix.
       Use `/models/{model}:generateContent` under the same publisher
       resource prefix. Keep inline input and output image bytes in the
       existing `ImageGenerator` contract. Encode Vertex's image format
       in the v1 `responseFormat` array and verify the aspect-ratio values.
-- [ ] Use the registry's typed unsupported-modality error for Vertex
+- [x] Use the registry's typed unsupported-modality error for Vertex
       video generation.
-- [ ] Test one image edit end to end with an injected transport. Check the
+- [x] Test one image edit end to end with an injected transport. Check the
       Vertex request and the returned image and provider identity. Cover
       typed moderation and missing-image results through the shared mapper.
-- [ ] Add Vertex image construction to the offline smoke test. Register
+- [x] Add Vertex image construction to the offline smoke test. Register
       Vertex in the ignored live-image suite and its coverage guards.
       Use the same Vertex-specific environment variables in both suites.
       Document the commands for a local authenticated run.
@@ -171,13 +173,15 @@ Depends on: 3
 
 Depends on: 4
 
-- [ ] Run `cargo test -p ai-models-google -p ai-models-registry --all-features`,
+- [x] Run `cargo test -p ai-models-google -p ai-models-registry --all-features`,
       `cargo test -p ai-models-registry --no-default-features --features vertex`,
       and `cargo xtask check`.
-- [ ] Run the ignored Vertex model and image probes when Cloud test
+- [x] Run the ignored Vertex model and image probes when Cloud test
       credentials are available. Verify a Vertex v1 tool round trip once
       against the live API. Report any live check that could not run and
       which claims still need live confirmation.
+      Live checks require a project, location, and access token. See
+      [the Vertex live follow-up](follow-ups/vertex-live-api-ci.md).
 - [ ] Commit with Conventional Commits and push the branch.
 - [ ] Review the diff against `origin/main` with the
       `implementation-review` skill. Apply the fix rule, record follow-up

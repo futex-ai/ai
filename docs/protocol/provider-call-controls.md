@@ -130,7 +130,7 @@ native fields. The control matrix above defines model support and limits.
 | --- | --- | --- |
 | OpenAI Responses | `max_output_tokens` | Unsupported |
 | Anthropic Messages | `max_tokens` | `stop_sequences` |
-| Google Gemini | `generationConfig.maxOutputTokens` | `generationConfig.stopSequences` |
+| Google Gemini and Vertex AI | `generationConfig.maxOutputTokens` | `generationConfig.stopSequences` |
 | xAI Chat Completions | `max_tokens` | `stop` |
 
 ## System Instructions
@@ -138,7 +138,7 @@ native fields. The control matrix above defines model support and limits.
 - Blank means `system_prompt.trim().is_empty()`: empty and whitespace-only
   prompts are omitted, while nonblank authored text is preserved exactly.
 - OpenAI and Anthropic omit blank top-level system instructions.
-- Google omits `systemInstruction` when blank.
+- Both Gemini adapters omit `systemInstruction` when blank.
 - Kimi, Qwen, DeepSeek, MiniMax, and XAI omit a blank leading `system`
   message.
 - Every nonblank authored instruction is preserved exactly unless structured
@@ -148,11 +148,12 @@ native fields. The control matrix above defines model support and limits.
 
 ## Google JSON Schema
 
-Google function declarations serialize the complete caller schema through
-`parametersJsonSchema`. They never pass that schema through the restricted
-OpenAPI `parameters` field. Structured response schemas remain separate in
-`generationConfig.responseJsonSchema`. Constraints such as `uniqueItems` must
-reach the final transport request unchanged.
+Both Gemini adapters send the complete caller schema in
+`parametersJsonSchema`. The Gemini Developer API uses
+`generationConfig.responseJsonSchema` for the structured response schema.
+Vertex has its own
+[structured response format](vertex-ai.md#streaming-model-calls).
+Constraints such as `uniqueItems` reach the request unchanged.
 
 ## XAI Deferred Lifecycle
 

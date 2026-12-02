@@ -8,6 +8,8 @@ use ai_interface::{
 use json_http::{DynJsonHttpClient, TransportBackedJsonHttpClient};
 use unimock::Unimock;
 
+use crate::ProviderConfig;
+
 pub(super) const PROVIDERS: &[(&str, bool, [bool; 5])] = &[
     (
         "anthropic",
@@ -50,6 +52,11 @@ pub(super) const PROVIDERS: &[(&str, bool, [bool; 5])] = &[
         [false, false, false, true, false],
     ),
     (
+        "vertex",
+        cfg!(feature = "vertex"),
+        [true, true, false, false, false],
+    ),
+    (
         "xai",
         cfg!(feature = "xai"),
         [true, false, false, false, false],
@@ -82,4 +89,14 @@ pub(super) fn spec(provider: &str) -> ModelSpec {
         "unlisted-model",
         &DEFAULTS,
     )
+}
+
+pub(super) fn with_required_route(config: ProviderConfig) -> ProviderConfig {
+    if config.provider.as_str() == "vertex" {
+        config.with_base_url(
+            "https://aiplatform.googleapis.com/v1/projects/vertex-test/locations/global/publishers/google",
+        )
+    } else {
+        config
+    }
 }

@@ -7,8 +7,8 @@ agent orchestration.
 
 ## Features
 
-- Eight chat providers: Anthropic, OpenAI, Google Gemini, DeepSeek, Kimi,
-  Qwen, MiniMax, and xAI.
+- Chat through Anthropic, OpenAI, the Gemini Developer API, Google Cloud
+  Vertex AI, DeepSeek, Kimi, Qwen, MiniMax, and xAI.
 - One pull-based model event stream, with a shared fold for complete responses.
 - Ordered conversation parts with opaque provider state for replay.
 - Catalog model specs, portable effort controls, and adapters built through
@@ -28,7 +28,7 @@ agent orchestration.
 | Contracts | [ai-interface](crates/ai-interface/README.md) | Model, tool, and modality traits, events and their fold, conversation parts, specs, effort, usage, and typed errors. |
 | HTTP | [json-http](crates/json-http/README.md) | Injected JSON and multipart transport, SSE streams, response headers, deadlines, and test recording and replay. |
 | Adapter helpers | [ai-models-core](crates/ai-models-core/README.md) | Capability checks, schema checks, error classification, synthetic call ids, and shared provider config. |
-| Native adapters | [ai-models-anthropic](crates/ai-models-anthropic/README.md), [ai-models-openai](crates/ai-models-openai/README.md), [ai-models-google](crates/ai-models-google/README.md), [ai-models-typesafe](crates/ai-models-typesafe/README.md) | Native provider protocols and catalogs. OpenAI adds image and transcription adapters. Google adds image and video adapters. TypeSafe supplies judgment. |
+| Native adapters | [ai-models-anthropic](crates/ai-models-anthropic/README.md), [ai-models-openai](crates/ai-models-openai/README.md), [ai-models-google](crates/ai-models-google/README.md), [ai-models-typesafe](crates/ai-models-typesafe/README.md) | Native provider protocols and catalogs. OpenAI adds image and transcription adapters. Both Google APIs support images. The Gemini Developer API also supports video generation. TypeSafe supplies judgment. |
 | Chat Completions engine | [ai-models-compat](crates/ai-models-compat/README.md) | One engine with dialects for DeepSeek, Kimi, Qwen, MiniMax, and xAI. xAI also supports deferred completion. |
 | Policies | [ai-models-policy](crates/ai-models-policy/README.md) | Provider-neutral retry, fallback, concurrency, and pricing wrappers around any model. |
 | Registry | [ai-models-registry](crates/ai-models-registry/README.md) | Provider config, combined catalogs, adapter factories, and the composed stored-message converter. |
@@ -44,8 +44,9 @@ not depend on the test kit.
 
 ## Usage
 
-Resolve a `provider/model` text id with `ai_models_registry::catalog().find`.
-Pass the selected `ModelSpec` and provider credentials to this example.
+For a provider that accepts an API key, resolve a `provider/model` text id
+with `ai_models_registry::catalog().find`.
+Pass the selected `ModelSpec` and API key to this example.
 It builds a registry adapter, adds a concurrency policy, and runs an agent turn.
 
 ```rust
@@ -95,10 +96,13 @@ keeps the conversation, including all assistant parts and their provider state.
 
 `ProviderConfig` supplies a base URL, an API key or auth hook, extra headers,
 and optional timeouts. Each provider has a registry Cargo feature.
-The default features include all nine providers. Building an adapter sends
+The default features include all providers. Building an adapter sends
 no request and reads no environment variable or secret store. The registry
-adds no policy layer. The provider constructors remain available while the
-constructor default-effort decision stays open.
+adds no policy layer. The provider constructors remain available.
+
+The `vertex` feature adds Google Cloud Vertex AI. One registry can hold both
+`google` and `vertex` settings. For Cloud project and OAuth setup, see the
+[Vertex AI quick start](crates/ai-models-google/README.md#vertex-ai).
 
 Each spec lists its supported efforts and its default. Set
 `controls.generation.effort` on a model or agent request to select effort.
@@ -143,6 +147,8 @@ adapters from custom specs that name the provider model.
 - [Provider registry](docs/protocol/provider-registry.md) defines provider
   config, base URLs, auth, headers, timeouts, the adapters that a spec
   builds, and the converter for stored conversations.
+- [Vertex AI](docs/protocol/vertex-ai.md) defines Cloud project settings,
+  Gemini chat and image requests, and tool replay.
 - [Model policies](docs/protocol/model-policies.md) defines the error core
   and kinds, retry, fallback policies, concurrency, and pricing.
 - [Agent loop](docs/protocol/agent-loop.md)

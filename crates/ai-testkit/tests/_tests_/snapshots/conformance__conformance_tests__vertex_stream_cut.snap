@@ -1,0 +1,28 @@
+---
+source: crates/ai-testkit/tests/_tests_/conformance_tests.rs
+description: "Today's vertex adapter result for stream_cut using vertex/gemini-3.5-flash-lite synthetic recordings."
+expression: outcome
+---
+{
+  "steps": [
+    {
+      "kind": "error",
+      "events": [
+        {
+          "TextDelta": {
+            "part_index": 0,
+            "delta": "Do"
+          }
+        }
+      ],
+      "error": {
+        "kind": "Interrupted",
+        "provider": "vertex",
+        "model_id": "gemini-3.5-flash-lite",
+        "message": "[json_http/error] SSE transport failed after 1 events: builder error",
+        "attempts": []
+      }
+    }
+  ],
+  "remaining_exchanges": 0
+}

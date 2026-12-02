@@ -7,16 +7,14 @@ use unimock::Unimock;
 
 use crate::{BuildError, Modality, ProviderConfig, Registry};
 
-use super::support::{PROVIDERS, spec, unused_http};
+use super::support::{PROVIDERS, spec, unused_http, with_required_route};
 
 #[test]
 fn builds_supported_adapters_without_transport_or_auth() {
     for (provider, enabled, supported) in PROVIDERS.iter().filter(|(_, enabled, _)| *enabled) {
         let spec = spec(provider);
-        let registry = Registry::new(unused_http()).with_provider(ProviderConfig::with_auth(
-            spec.provider.clone(),
-            Arc::new(Unimock::new(())),
-        ));
+        let config = ProviderConfig::with_auth(spec.provider.clone(), Arc::new(Unimock::new(())));
+        let registry = Registry::new(unused_http()).with_provider(with_required_route(config));
         let built = [
             registry.model(&spec).is_ok(),
             registry.image(&spec).is_ok(),
@@ -33,8 +31,8 @@ fn reports_typed_build_errors_for_all_provider_feature_states() {
     for (provider, enabled, supported) in PROVIDERS {
         let spec = spec(provider);
         let absent = Registry::new(unused_http());
-        let configured = Registry::new(unused_http())
-            .with_provider(ProviderConfig::new(spec.provider.clone(), "registry-key"));
+        let config = ProviderConfig::new(spec.provider.clone(), "registry-key");
+        let configured = Registry::new(unused_http()).with_provider(with_required_route(config));
         for ((modality, absent_error), (_, configured_error), supports) in errors(&absent, &spec)
             .into_iter()
             .zip(errors(&configured, &spec))

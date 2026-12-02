@@ -63,6 +63,7 @@ Model specs advertising `video_input`:
 | --- | --- |
 | Google | `google/gemini-3.6-flash`, `google/gemini-3.5-flash-lite` |
 | MiniMax | `minimax/MiniMax-M3` |
+| Vertex AI | `vertex/gemini-3.5-flash-lite` |
 
 `google/gemini-3.1-flash-image` is an image-generation model and does not
 accept video.
@@ -71,7 +72,8 @@ accept video.
 
 ### Google
 
-Video parts map to the same `inlineData` part shape as images:
+The Gemini Developer API uses the same `inlineData` shape for video and
+image parts.
 
 ```json
 { "inlineData": { "mimeType": "video/mp4", "data": "<base64>" } }
@@ -83,6 +85,12 @@ Gemini natively documents inline video understanding for common containers
 declared MIME type through unchanged. Inline `generateContent` requests carry
 an upstream total-request size limit of roughly 20 MB; larger videos require
 the Google File API, which is outside this contract.
+
+### Vertex AI
+
+Vertex accepts inline video parts in the same `inlineData` form. Its
+[project route](vertex-ai.md#streaming-model-calls) serves the Vertex
+Flash-Lite spec.
 
 ### MiniMax
 

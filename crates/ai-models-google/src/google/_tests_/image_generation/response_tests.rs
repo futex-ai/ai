@@ -3,7 +3,7 @@
 use ai_interface::ImageGenerationError;
 use serde_json::json;
 
-use crate::google::google_tests::stream_support::error_context;
+use crate::google::{api::GeminiApi, google_tests::stream_support::error_context};
 
 use super::super::response::parse_response;
 
@@ -11,6 +11,7 @@ use super::super::response::parse_response;
 fn valid_final_image_ignores_an_extra_top_level_error() {
     let result = parse_response(
         &error_context("gemini-3.1-flash-image"),
+        GeminiApi::Developer,
         &Default::default(),
         "gemini-3.1-flash-image",
         json!({
@@ -30,6 +31,7 @@ fn valid_final_image_ignores_an_extra_top_level_error() {
 fn final_inline_image_and_usage_are_normalized() {
     let response = parse_response(
         &error_context("gemini-3.1-flash-image"),
+        GeminiApi::Developer,
         &Default::default(),
         "gemini-3.1-flash-image",
         json!({
@@ -66,6 +68,7 @@ fn final_inline_image_and_usage_are_normalized() {
 fn interim_thought_images_are_skipped() {
     let response = parse_response(
         &error_context("gemini-3.1-flash-image"),
+        GeminiApi::Developer,
         &Default::default(),
         "gemini-3.1-flash-image",
         json!({"candidates": [{"content": {"parts": [
@@ -90,6 +93,7 @@ fn missing_image_and_missing_usage_are_typed() {
         assert!(matches!(
             parse_response(
                 &error_context("gemini-3.1-flash-image"),
+                GeminiApi::Developer,
                 &Default::default(),
                 "gemini-3.1-flash-image",
                 body
@@ -102,7 +106,7 @@ fn missing_image_and_missing_usage_are_typed() {
 #[test]
 fn malformed_base64_is_an_internal_error() {
     assert!(matches!(
-        parse_response(&error_context("gemini-3.1-flash-image"), &Default::default(), "gemini-3.1-flash-image", json!({"candidates": [{"content": {"parts": [{
+        parse_response(&error_context("gemini-3.1-flash-image"), GeminiApi::Developer, &Default::default(), "gemini-3.1-flash-image", json!({"candidates": [{"content": {"parts": [{
                 "inlineData": {"mimeType": "image/png", "data": "not base64"}
             }]}}]})),
         Err(ImageGenerationError::Internal { ref core, .. }) if core.kind == ai_interface::ErrorKind::InvalidOutput
@@ -113,6 +117,7 @@ fn malformed_base64_is_an_internal_error() {
 fn missing_total_reconstructs_non_overlapping_usage() {
     let response = parse_response(
         &error_context("gemini-3.1-flash-image"),
+        GeminiApi::Developer,
         &Default::default(),
         "gemini-3.1-flash-image",
         json!({

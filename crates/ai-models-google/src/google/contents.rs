@@ -6,6 +6,7 @@ use ai_interface::{ConversationMessage, ConversationPart, ConversationRole, Mode
 use ai_models_core::ErrorContext;
 
 use super::{
+    api::GeminiApi,
     request_types::{
         GoogleContent, GoogleFunctionResponse, GoogleFunctionResult, GoogleInlineData, GooglePart,
     },
@@ -14,16 +15,17 @@ use super::{
 
 pub(super) fn google_contents(
     context: &ErrorContext,
+    api: GeminiApi,
     messages: &[ConversationMessage],
 ) -> ModelResult<Vec<GoogleContent>> {
     let mut output = Vec::new();
-    let mut sent_ids = BTreeMap::new();
+    let mut sent_calls = SentCalls::default();
     for message in messages {
         let states = message
             .parts
             .iter()
             .map(|part| match part.provider_state() {
-                Some(state) => GooglePartState::decode(state, context),
+                Some(state) => GooglePartState::decode(state, context, api),
                 None => Ok(None),
             })
             .collect::<ModelResult<Vec<_>>>()?;
@@ -33,7 +35,7 @@ pub(super) fn google_contents(
                 .flatten()
                 .find(|state| state.scope == GoogleStateScope::Message)
         {
-            replay_legacy_message(&mut output, &mut sent_ids, message, state);
+            replay_legacy_message(&mut output, &mut sent_calls, message, state);
             continue;
         }
         let signed = states.iter().flatten().any(GooglePartState::has_signature);
@@ -57,7 +59,10 @@ pub(super) fn google_contents(
                 continue;
             }
             if let Some(state) = state {
-                let replay = if !signed && let Some(call) = state.unsigned_call {
+                let replay = if api == GeminiApi::Developer
+                    && !signed
+                    && let Some(call) = state.unsigned_call
+                {
                     vec![GoogleAssistantPart {
                         function_call: Some(call),
                         ..GoogleAssistantPart::default()
@@ -68,7 +73,7 @@ pub(super) fn google_contents(
                 if let ConversationPart::ToolCall { call_id, .. } = part
                     && let Some(call) = replay.iter().find_map(|part| part.function_call.as_ref())
                 {
-                    sent_ids.insert(call_id.clone(), call.id.clone());
+                    sent_calls.insert(call_id.clone(), call.id.clone());
                 }
                 parts.extend(replay.into_iter().map(GooglePart::Assistant));
                 continue;
@@ -98,10 +103,11 @@ pub(super) fn google_contents(
                     arguments,
                     ..
                 } => {
-                    sent_ids.insert(call_id.clone(), Some(call_id.clone()));
+                    let id = api.portable_tool_id(call_id);
+                    sent_calls.insert(call_id.clone(), id.clone());
                     parts.push(GooglePart::Assistant(GoogleAssistantPart {
                         function_call: Some(GoogleFunctionCallContext {
-                            id: Some(call_id.clone()),
+                            id,
                             name: tool_name.clone(),
                             args: Some(arguments.clone()),
                         }),
@@ -114,16 +120,18 @@ pub(super) fn google_contents(
                     content,
                     ..
                 } => {
+                    let call = sent_calls.by_runtime_id.get(call_id);
                     parts.push(GooglePart::FunctionResponse {
                         function_response: GoogleFunctionResponse {
-                            id: sent_ids
-                                .get(call_id)
-                                .cloned()
-                                .unwrap_or_else(|| Some(call_id.clone())),
+                            id: call.map_or_else(
+                                || api.portable_tool_id(call_id),
+                                |call| call.id.clone(),
+                            ),
                             name: Some(tool_name.clone()),
                             response: GoogleFunctionResult {
                                 result: content.clone(),
                             },
+                            call_index: call.map(|call| call.index),
                         },
                     });
                 }
@@ -146,12 +154,39 @@ pub(super) fn google_contents(
             append_parts(&mut output, role, parts);
         }
     }
+    if api == GeminiApi::Vertex {
+        order_tool_responses(&mut output);
+    }
     Ok(output)
+}
+
+#[derive(Default)]
+struct SentCalls {
+    by_runtime_id: BTreeMap<String, SentCall>,
+    next_index: usize,
+}
+
+struct SentCall {
+    id: Option<String>,
+    index: usize,
+}
+
+impl SentCalls {
+    fn insert(&mut self, runtime_id: String, id: Option<String>) {
+        self.by_runtime_id.insert(
+            runtime_id,
+            SentCall {
+                id,
+                index: self.next_index,
+            },
+        );
+        self.next_index += 1;
+    }
 }
 
 fn replay_legacy_message(
     output: &mut Vec<GoogleContent>,
-    sent_ids: &mut BTreeMap<String, Option<String>>,
+    sent_calls: &mut SentCalls,
     message: &ConversationMessage,
     state: &GooglePartState,
 ) {
@@ -159,13 +194,9 @@ fn replay_legacy_message(
         .parts
         .iter()
         .filter_map(|part| part.function_call.as_ref());
-    sent_ids.extend(
-        message
-            .tool_calls()
-            .into_iter()
-            .zip(native_calls)
-            .map(|(runtime, native)| (runtime.id, native.id.clone())),
-    );
+    for (runtime, native) in message.tool_calls().into_iter().zip(native_calls) {
+        sent_calls.insert(runtime.id, native.id.clone());
+    }
     output.push(GoogleContent {
         role: "model".to_owned(),
         parts: state
@@ -175,6 +206,25 @@ fn replay_legacy_message(
             .map(GooglePart::Assistant)
             .collect(),
     });
+}
+
+/// Vertex matches parallel responses without native IDs by name and call order.
+fn order_tool_responses(contents: &mut [GoogleContent]) {
+    for content in contents {
+        for parts in content.parts.chunk_by_mut(|first, second| {
+            matches!(first, GooglePart::FunctionResponse { .. })
+                && matches!(second, GooglePart::FunctionResponse { .. })
+        }) {
+            if parts.len() > 1 {
+                parts.sort_by_key(|part| match part {
+                    GooglePart::FunctionResponse { function_response } => {
+                        function_response.call_index.unwrap_or(usize::MAX)
+                    }
+                    _ => usize::MAX,
+                });
+            }
+        }
+    }
 }
 
 pub(super) fn text_part(text: &str) -> GooglePart {

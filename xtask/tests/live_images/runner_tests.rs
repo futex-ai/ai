@@ -11,12 +11,13 @@ use ai_interface::{
     ImageGenerationQuality, ImageGenerationRequest, ImageGeneratorMock, MockImageGenerator,
     ModelFeature, ModelSpec,
 };
-use json_http::{JsonHttpClient, ReqwestJsonHttpClient};
+use ai_models_registry::Registry;
+use json_http::ReqwestJsonHttpClient;
 use thiserror::Error;
 use unimock::{MockFn, Unimock, matching};
 
 use super::{
-    provider_tests::LiveImageProvider, retry_tests::RetryingImageGenerator,
+    live_vertex, provider_tests::LiveImageProvider, retry_tests::RetryingImageGenerator,
     validation_tests::validation_failures,
 };
 
@@ -37,10 +38,16 @@ struct ProbeTarget {
 }
 
 pub(super) async fn run_catalog(provider: LiveImageProvider) {
-    let api_key =
-        require_api_key(env::var(API_KEY_ENV).ok()).unwrap_or_else(|error| panic!("{error}"));
-    let client: Arc<dyn JsonHttpClient> = Arc::new(ReqwestJsonHttpClient::new());
-    let auth = provider.auth(api_key);
+    let config = match provider {
+        LiveImageProvider::Vertex => live_vertex::live_config(),
+        _ => {
+            let api_key = require_api_key(env::var(API_KEY_ENV).ok())
+                .unwrap_or_else(|error| panic!("{error}"));
+            provider.api_key_config(api_key)
+        }
+    };
+    let client = Arc::new(ReqwestJsonHttpClient::new());
+    let registry = Registry::new(client).with_provider(config);
     let catalog = provider.image_catalog();
     assert!(
         !catalog.is_empty(),
@@ -49,7 +56,9 @@ pub(super) async fn run_catalog(provider: LiveImageProvider) {
     let targets = catalog
         .into_iter()
         .map(|spec| {
-            let inner = provider.build(client.clone(), auth.clone(), &spec);
+            let inner = registry
+                .image(&spec)
+                .expect("registered image provider and config");
             ProbeTarget {
                 spec,
                 generator: Arc::new(RetryingImageGenerator::with_standard_transient_retry(inner)),

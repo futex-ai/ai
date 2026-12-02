@@ -80,7 +80,7 @@ pub(super) fn assistant_items(provider: Provider, request: &RecordedRequest) -> 
     };
     let items = match provider {
         Provider::Openai => &body["input"],
-        Provider::Google => &body["contents"],
+        Provider::Google | Provider::Vertex => &body["contents"],
         _ => &body["messages"],
     };
     items
@@ -93,7 +93,7 @@ pub(super) fn assistant_items(provider: Provider, request: &RecordedRequest) -> 
                     || item["type"] == "reasoning"
                     || item["type"] == "function_call"
             }
-            Provider::Google => item["role"] == "model",
+            Provider::Google | Provider::Vertex => item["role"] == "model",
             _ => item["role"] == "assistant",
         })
         .cloned()

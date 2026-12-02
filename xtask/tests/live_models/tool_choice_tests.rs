@@ -1,6 +1,6 @@
 //! Credentialed provider-specific tool-choice verification.
 
-use std::{env, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use ai_interface::{
     ConversationMessage, FinishReason, Model, ModelCallControls, ModelExecutionControls,
@@ -8,23 +8,16 @@ use ai_interface::{
 };
 use ai_models_compat::minimax::MINIMAX_M3;
 use ai_models_policy::RetryingModel;
+use ai_models_registry::Registry;
 use json_http::{JsonHttpClient, ReqwestJsonHttpClient};
 use serde_json::json;
 
 use super::provider_tests::LiveProvider;
 
-const API_KEY_ENV: &str = "LIVE_MODEL_API_KEY";
 const MODEL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const TOOL_NAME: &str = "live_probe";
 
 pub(super) async fn run_minimax_m3_required_tool_call() {
-    let api_key = env::var(API_KEY_ENV)
-        .unwrap_or_else(|_| panic!("{API_KEY_ENV} must contain the MiniMax API credential"));
-    assert!(
-        !api_key.trim().is_empty(),
-        "{API_KEY_ENV} must not be empty"
-    );
-
     let provider = LiveProvider::MiniMax;
     let spec = provider
         .chat_catalog()
@@ -32,8 +25,11 @@ pub(super) async fn run_minimax_m3_required_tool_call() {
         .find(|spec| spec.provider_model_id == MINIMAX_M3.provider_model_id)
         .expect("MiniMax-M3 must remain in the live catalog");
     let client: Arc<dyn JsonHttpClient> = Arc::new(ReqwestJsonHttpClient::new());
-    let model =
-        RetryingModel::with_standard_retry(provider.build(client, provider.auth(api_key), &spec));
+    let model = Registry::new(client)
+        .with_provider(provider.live_config())
+        .model(&spec)
+        .expect("registered model provider and config");
+    let model = RetryingModel::with_standard_retry(model);
     let response = model
         .complete(&ModelRequest {
             system_prompt: "Use the provided tool for this connectivity check.".to_owned(),
