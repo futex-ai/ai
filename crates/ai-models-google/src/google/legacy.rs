@@ -64,7 +64,9 @@ impl LegacyProviderConverter for GoogleLegacyProviderConverter {
             } else {
                 LegacyPartTarget::Text
             };
-            let provider_state = GooglePartState::new(vec![part]).encode("").ok()?;
+            let provider_state = GooglePartState::new(vec![part])
+                .encode(PROVIDER_ID, "")
+                .ok()?;
             attachments.push(LegacyPartAttachment {
                 target,
                 provider_state,
@@ -91,7 +93,11 @@ impl LegacyProviderConverter for GoogleLegacyProviderConverter {
         for original in decoded.parts {
             let part = portable_part(&original, &mut calls);
             parts.push(
-                part.with_provider_state(GooglePartState::new(vec![original]).encode("").ok()?),
+                part.with_provider_state(
+                    GooglePartState::new(vec![original])
+                        .encode(PROVIDER_ID, "")
+                        .ok()?,
+                ),
             );
         }
         preserve_portable_text(&message.content, &mut parts);

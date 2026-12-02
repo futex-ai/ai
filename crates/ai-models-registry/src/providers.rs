@@ -24,6 +24,8 @@ pub(crate) const INCLUDED: &[ProviderId] = &[
     ai_models_compat::qwen::PROVIDER_ID,
     #[cfg(feature = "typesafe")]
     ai_models_typesafe::PROVIDER_ID,
+    #[cfg(feature = "vertex")]
+    ai_models_google::vertex::PROVIDER_ID,
     #[cfg(feature = "xai")]
     ai_models_compat::xai::PROVIDER_ID,
 ];
@@ -47,6 +49,8 @@ pub fn catalog() -> ModelCatalog {
         ai_models_compat::qwen::CATALOG,
         #[cfg(feature = "typesafe")]
         ai_models_typesafe::CATALOG,
+        #[cfg(feature = "vertex")]
+        ai_models_google::vertex::CATALOG,
         #[cfg(feature = "xai")]
         ai_models_compat::xai::CATALOG,
     ];

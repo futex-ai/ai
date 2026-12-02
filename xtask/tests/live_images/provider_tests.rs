@@ -5,20 +5,22 @@ use std::{
     sync::Arc,
 };
 
-use ai_interface::{DynImageGenerator, ModelFeature, ModelSpec, ProviderId};
+use ai_interface::{ModelFeature, ModelSpec, ProviderId};
+use ai_models_google::vertex;
 use ai_models_registry::{ProviderConfig, Registry, catalog};
-use json_http::{
-    DynJsonHttpAuth, DynJsonHttpClient, JsonHttpClient, ReqwestJsonHttpClient, StaticHeaderAuth,
-};
+use json_http::{JsonHttpClient, ReqwestJsonHttpClient, StaticHeaderAuth};
+
+use super::live_vertex;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum LiveImageProvider {
     Google,
     OpenAi,
+    Vertex,
 }
 
 impl LiveImageProvider {
-    pub(super) const ALL: [Self; 2] = [Self::Google, Self::OpenAi];
+    pub(super) const ALL: [Self; 3] = [Self::Google, Self::OpenAi, Self::Vertex];
 
     pub(super) fn from_id(provider: ProviderId) -> Option<Self> {
         Self::ALL
@@ -30,6 +32,7 @@ impl LiveImageProvider {
         match self {
             Self::Google => ai_models_google::PROVIDER_ID,
             Self::OpenAi => ai_models_openai::PROVIDER_ID,
+            Self::Vertex => vertex::PROVIDER_ID,
         }
     }
 
@@ -46,26 +49,23 @@ impl LiveImageProvider {
         filter_image_catalog(self.catalog())
     }
 
-    pub(super) fn auth(self, api_key: String) -> DynJsonHttpAuth {
+    /// Builds settings for an image provider that uses an API key.
+    pub(super) fn api_key_config(self, api_key: String) -> ProviderConfig {
         let auth = match self {
             Self::Google => {
                 StaticHeaderAuth::new(BTreeMap::from([("x-goog-api-key".to_owned(), api_key)]))
             }
             Self::OpenAi => StaticHeaderAuth::bearer_token(api_key),
+            Self::Vertex => unreachable!("Vertex AI requires Cloud project credentials"),
         };
-        Arc::new(auth)
+        ProviderConfig::with_auth(self.provider_id(), Arc::new(auth))
     }
 
-    pub(super) fn build(
-        self,
-        client: DynJsonHttpClient,
-        auth: DynJsonHttpAuth,
-        spec: &ModelSpec,
-    ) -> DynImageGenerator {
-        Registry::new(client)
-            .with_provider(ProviderConfig::with_auth(self.provider_id(), auth))
-            .image(spec)
-            .expect("registered image provider and config")
+    fn placeholder_config(self) -> ProviderConfig {
+        match self {
+            Self::Vertex => live_vertex::placeholder_config(),
+            _ => self.api_key_config("credential-free-construction-key".to_owned()),
+        }
     }
 }
 
@@ -156,9 +156,11 @@ fn registry_constructs_every_dynamic_image_adapter_without_network_access() {
             LiveImageProvider::from_id(provider.provider_id()),
             Some(provider)
         );
-        let auth = provider.auth("credential-free-construction-key".to_owned());
+        let registry = Registry::new(client.clone()).with_provider(provider.placeholder_config());
         for model in provider.image_catalog() {
-            let _generator = provider.build(client.clone(), auth.clone(), &model);
+            let _generator = registry
+                .image(&model)
+                .expect("registered image provider and config");
         }
     }
 

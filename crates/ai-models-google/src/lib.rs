@@ -1,10 +1,11 @@
-//! Google model implementation for the shared AI interface.
+//! Gemini Developer API and Vertex AI adapters for the shared AI interface.
 
 #![warn(unreachable_pub)]
 
 mod catalog;
 mod effort_mapping;
 mod google;
+pub mod vertex;
 
 pub use catalog::{
     CATALOG, CUSTOM_DEFAULTS, GEMINI_2_5_FLASH, GEMINI_2_5_FLASH_LITE, GEMINI_2_5_PRO,

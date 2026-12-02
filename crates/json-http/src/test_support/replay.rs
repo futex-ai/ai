@@ -159,7 +159,7 @@ impl JsonHttpTransport for ReplayTransport {
                 status,
                 headers,
                 body,
-            } if status >= 400 => Err(Error::HttpStatus {
+            } if !(200..300).contains(&status) => Err(Error::HttpStatus {
                 status,
                 headers: Box::new(headers),
                 body,

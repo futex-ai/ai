@@ -14,10 +14,11 @@ transport rules of the HTTP component.
 | Anthropic Messages | text, thinking, and tool-use content blocks | `message_stop` | reasoning parts: thinking and redacted-thinking blocks with signatures. Text parts: the original text block. Tool-call parts: the original tool-use block |
 | OpenAI Responses | output text and refusal text, reasoning summary or reasoning text, and function-call items | `response.completed` or `response.incomplete` | reasoning parts: item id, summary, and encrypted content. Text parts: message phase, or a message marker without a phase in a tool-call response. Tool-call parts: item id, call id, name, and raw argument text |
 | Google Gemini | candidate-zero parts: text, thought text, and function calls | end of stream after a finish reason or a prompt block | every part of a response with a thought signature: its original Gemini parts, with signatures, empty text, and signature-only parts. Every tool-call part: its original call and its runtime call, which a message without a signature replays. First text part of an unsigned reply whose text follows a call or spans multiple blocks: a marker for replay of joined text before calls |
+| Vertex AI | candidate-zero parts: text, thought text, and function calls | end of stream after a finish reason or a prompt block | original signed Gemini parts and original tool calls under the Vertex identity. [Vertex replay](vertex-ai.md#replay) |
 
-- Anthropic and OpenAI send `"stream": true`. Google calls
+- Anthropic and OpenAI send `"stream": true`. Both Gemini adapters call
   `:streamGenerateContent` with `alt=sse`.
-- Anthropic and Google: a text block that holds only whitespace adds no
+- Anthropic and Gemini: a text block that holds only whitespace adds no
   text. The first text delta of each later text block starts with a
   newline, so that the response text joins the blocks with newlines.
 - Anthropic: `message_start` gives the input usage, and `message_delta`
@@ -36,14 +37,14 @@ transport rules of the HTTP component.
 - OpenAI: `response.failed` and `error` events are failures under the
   progress rule. Before progress, their codes follow the
   [shared error kinds rule](model-policies.md#error-kinds).
-- Google: the first text part of a chunk continues the last text part of
+- Gemini: the first text part of a chunk continues the last text part of
   the previous chunk when both are thought text or both are not. Separate
   text parts of one chunk are separate blocks.
-- Google: one function-call part gives a start event, one argument delta,
+- Gemini: one function-call part gives a start event, one argument delta,
   and an end event. A call without arguments has the argument text `{}`.
-- Google: the last finish reason and the last usage of the stream are those
+- Gemini: the last finish reason and the last usage of the stream are those
   of the attempt.
-- Google: a thought signature never changes the text of a delta.
+- Gemini: a thought signature never changes the text of a delta.
 - The [dialect protocol](chat-completions-dialects.md) gives the mapping of
   the Chat Completions engine.
 

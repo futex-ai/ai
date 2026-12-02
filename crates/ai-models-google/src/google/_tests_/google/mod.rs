@@ -31,6 +31,7 @@ pub(in crate::google) mod stream_support;
 mod streaming_tests;
 mod structured_finish_tests;
 mod thinking_tests;
+mod vertex;
 
 #[cfg(test)]
 #[path = "request_effort_tests.rs"]

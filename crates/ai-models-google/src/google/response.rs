@@ -5,12 +5,14 @@ use ai_interface::{
 };
 use ai_models_core::{ErrorContext, parse_structured_output};
 
-use super::stream::types::{GoogleCompletion, GoogleUsageMetadata};
-
-const PROVIDER: &str = "google";
+use super::{
+    api::GeminiApi,
+    stream::types::{GoogleCompletion, GoogleUsageMetadata},
+};
 
 pub(super) fn terminal_events(
     context: &ErrorContext,
+    api: GeminiApi,
     catalog_model_id: &str,
     provider_model_id: &str,
     thinking_level: Option<Effort>,
@@ -19,6 +21,7 @@ pub(super) fn terminal_events(
 ) -> ModelResult<Vec<ModelEvent>> {
     let finish_reason = if completion.candidate_seen {
         finish_reason(
+            api,
             completion.finish_reason.as_deref(),
             completion.tool_call_count > 0,
         )
@@ -38,7 +41,7 @@ pub(super) fn terminal_events(
         },
         ModelEvent::Finish {
             finish_reason,
-            provider: PROVIDER.to_owned(),
+            provider: api.provider_id().to_string(),
             model_id: provider_model_id.to_owned(),
             catalog_model_id: Some(catalog_model_id.to_owned()),
             thinking_level,
@@ -48,7 +51,7 @@ pub(super) fn terminal_events(
     Ok(events)
 }
 
-fn finish_reason(value: Option<&str>, has_tool_calls: bool) -> FinishReason {
+fn finish_reason(api: GeminiApi, value: Option<&str>, has_tool_calls: bool) -> FinishReason {
     match value {
         Some("STOP") if has_tool_calls => FinishReason::ToolCalls,
         Some("FINISH_REASON_UNSPECIFIED") if has_tool_calls => FinishReason::ToolCalls,
@@ -66,6 +69,7 @@ fn finish_reason(value: Option<&str>, has_tool_calls: bool) -> FinishReason {
             | "IMAGE_PROHIBITED_CONTENT"
             | "IMAGE_RECITATION",
         ) => FinishReason::Filtered,
+        Some(reason) if api.is_model_armor(reason) => FinishReason::Filtered,
         Some(raw) => FinishReason::Other(raw.to_owned()),
         None => FinishReason::Other("missing".to_owned()),
     }

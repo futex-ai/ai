@@ -25,6 +25,8 @@ fn catalog_combines_exactly_enabled_provider_specs_in_stable_order() {
         ai_models_compat::qwen::CATALOG,
         #[cfg(feature = "typesafe")]
         ai_models_typesafe::CATALOG,
+        #[cfg(feature = "vertex")]
+        ai_models_google::vertex::CATALOG,
         #[cfg(feature = "xai")]
         ai_models_compat::xai::CATALOG,
     ];

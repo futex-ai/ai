@@ -65,7 +65,7 @@ a spec for short.
 - A provider id is a lowercase string. It never changes, because stored
   provider state and host configs hold it.
 - The provider ids are `anthropic`, `deepseek`, `google`, `kimi`, `minimax`,
-  `mock`, `openai`, `qwen`, `typesafe`, and `xai`.
+  `mock`, `openai`, `qwen`, `typesafe`, `vertex`, and `xai`.
 - Each provider crate defines the `ProviderId` constant of each provider
   that it serves. The contracts define only the `mock` id of their test
   model.
@@ -104,9 +104,9 @@ a spec for short.
   custom defaults list each effort that the generic wire mapping of the
   provider can send. An unlisted model can reject one of them, so the
   caller owns the efforts of its custom spec.
-- Decision: the Anthropic, Google, OpenAI, and xAI custom defaults use the
-  provider default. The rejected alternative defaulted to disabled, which
-  claimed thinking off while an unlisted model could still reason.
+- Decision: the Anthropic, Google, OpenAI, Vertex, and xAI custom defaults
+  use the provider default. The rejected alternative defaulted to disabled,
+  which claimed thinking off while an unlisted model could still reason.
 - A custom spec has no features and no routing tiers until the caller sets
   them.
 - The [provider registry protocol](provider-registry.md) says how the
@@ -144,8 +144,9 @@ a spec for short.
   kept one disabled effort for both meanings and fixed each false off claim
   by hand. New specs could then repeat the claim.
 - Decision: `Effort` has no minimal value. Gemini 3.5 Flash-Lite sends its
-  provider level `minimal` for the low effort, and low is its default. The
-  rejected alternatives were the native `low` level as the default, the
+  provider level `minimal` for the low effort, and low is its default.
+  Vertex spells the provider level `MINIMAL`. The rejected alternatives
+  were the native `low` level as the default, the
   provider default, and a portable minimal effort, which expands the public
   contract.
 - Decision: a call without a resolved effort counts as thinking on, because
@@ -265,6 +266,9 @@ Bold marks the default effort or provider default. `default` marks an output lim
 | `typesafe/jev-latest` | **provider default** | 0 | 64000 | fixed | no | never | no | none |
 | `typesafe/jev-1.13.0` | **provider default** | 0 | 64000 | fixed | no | never | no | none |
 | `typesafe/custom` | **provider default** | 0 | 0 | fixed | no | never | no | none |
+| `vertex/gemini-3.5-flash-lite` | **low**, medium, high | 65536 | 1048576 | adjustable | yes | always | no | low, medium, high |
+| `vertex/gemini-3.1-flash-image` | **provider default** | 0 | 131072 | adjustable | yes | always | no | none |
+| `vertex/custom` | **provider default**, disabled, low, medium, high, extra_high, max | u32::MAX | 0 | adjustable | yes | always | no | disabled, low, medium, high, extra_high, max |
 | `xai/grok-4.5` | low, medium, **high** | 500000 | 500000 | adjustable | yes | always | yes | none |
 | `xai/grok-4.20-reasoning` | **high** | 1000000 | 1000000 | adjustable | yes | always | yes | none |
 | `xai/grok-4.20` | **provider default** | 1000000 | 1000000 | adjustable | yes | always | yes | none |

@@ -11,13 +11,11 @@ use ai_testkit::{
 use crate::error::{Error, Result};
 
 use super::recorder::{ProviderStreamRecorder, ReqwestRecordingFactory, StreamRecorder};
+use super::settings::RecordingSettings;
 
 /// Runs the opt-in recorder with its environment key and production transports.
 pub(crate) fn run(root: &Path, provider: Provider) -> Result<()> {
-    let key = match std::env::var("RECORD_API_KEY") {
-        Ok(key) if !key.trim().is_empty() => key,
-        _ => return Err(Error::MissingRecordApiKey),
-    };
+    let settings = RecordingSettings::read(provider, &|name| std::env::var(name).ok())?;
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -37,7 +35,7 @@ pub(crate) fn run(root: &Path, provider: Provider) -> Result<()> {
         runner,
         storage,
     ));
-    let summary = match runtime.block_on(recorder.record(provider, &key)) {
+    let summary = match runtime.block_on(recorder.record(&settings)) {
         Ok(summary) => summary,
         Err(source) => return Err(Error::RecordStreams { source }),
     };

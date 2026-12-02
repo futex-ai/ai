@@ -1,9 +1,8 @@
 # ai-models-google
 
-`ai-models-google` provides Google-specific chat, image, and video
-implementations for the shared AI interfaces. Depend on it when you want to
-call Gemini models, or a Veo video model that you name, with explicit auth and
-shared runtime wrappers from neighboring crates.
+`ai-models-google` implements the shared AI interfaces for the Gemini
+Developer API and Google Cloud Vertex AI. Depend on it for Gemini chat and
+images, or to call a Veo video model through the Gemini Developer API.
 
 ## Responsibilities
 
@@ -24,6 +23,11 @@ shared runtime wrappers from neighboring crates.
   items
 
 ## What This Crate Does
+
+The `vertex` provider uses the native Vertex REST v1 API. It streams Gemini
+chat with tool calls and structured output. It accepts inline images and
+video where the model supports them. It also supports Gemini image generation
+and editing. The `google` provider serves the Gemini Developer API.
 
 `GoogleModel` accepts a `json-http` client, a `ModelSpec`, and explicit auth
 input. Each call runs the shared capability check of `ai-models-core`
@@ -107,7 +111,8 @@ against the spec before transport. The adapter handles:
 - status, transport, and structured-output validation failure mapping onto
   `ai_interface::ModelError`
 
-All three adapters expose `from_config(http_client, spec, config)`.
+The Gemini Developer API adapters expose
+`from_config(http_client, spec, config)`.
 `ProviderConfig` from `ai-models-core` supplies the base URL, API key or auth
 hook, extra headers, and timeout overrides. A base URL can include a path
 prefix. Each adapter appends its API path and keeps that prefix. A trailing
@@ -118,11 +123,10 @@ timeout. Video calls also use the poll interval. A model request's total
 timeout replaces the configured total timeout for that call.
 The existing constructors and their builder methods remain available.
 
-This crate does not load config files, read environment variables, or resolve
-credentials on its own. It exports one `ModelSpec` constant for each catalog
-model: `GEMINI_3_6_FLASH`, `GEMINI_3_5_FLASH_LITE`,
-and `GEMINI_3_1_FLASH_IMAGE`. `CATALOG` lists
-them in that order, and `known_models()` returns a copy of it.
+The host supplies settings and credentials. The `google` catalog lists
+`GEMINI_3_6_FLASH`, `GEMINI_3_5_FLASH_LITE`, and `GEMINI_3_1_FLASH_IMAGE` in
+that order. `CATALOG` contains these `ModelSpec` constants. `known_models()`
+returns a copy of the catalog.
 `GEMINI_3_6_FLASH` is the first catalog spec and the default used by
 workspace examples. It lists low, medium, and high efforts. Its default
 effort is medium. A request with the high
@@ -187,6 +191,8 @@ its status kind.
 
 ## Quick Start
 
+### Gemini Developer API
+
 ```rust
 use std::{sync::Arc, time::Duration};
 
@@ -242,6 +248,44 @@ fn google_config() -> ProviderConfig {
 }
 ```
 
+### Vertex AI
+
+Use a standard Google Cloud project with billing enabled. Enable the Vertex
+AI API, `aiplatform.googleapis.com`, in that project. Grant the caller's
+identity the `aiplatform.endpoints.predict` IAM permission. Pass the project
+and an explicit location to `provider_config`. This example uses `global`.
+Check [model availability by location and billing mode](../../docs/protocol/vertex-ai.md#project-settings).
+
+For a local test, run `gcloud auth print-access-token` as the calling
+identity. Pass the short-lived access token to this example.
+
+```rust
+use std::{error::Error, sync::Arc};
+
+use ai_interface::{DynImageGenerator, DynModel};
+use ai_models_google::vertex::{GEMINI_3_1_FLASH_IMAGE, GEMINI_3_5_FLASH_LITE, provider_config};
+use ai_models_registry::Registry;
+use json_http::{ReqwestJsonHttpClient, StaticHeaderAuth};
+
+fn vertex_adapters(
+    project: &str,
+    access_token: &str,
+) -> Result<(DynModel, DynImageGenerator), Box<dyn Error>> {
+    let auth = Arc::new(StaticHeaderAuth::bearer_token(access_token));
+    let http = Arc::new(ReqwestJsonHttpClient::new());
+    let registry = Registry::new(http).with_provider(provider_config(project, "global", auth)?);
+    let chat = registry.model(&GEMINI_3_5_FLASH_LITE)?;
+    let images = registry.image(&GEMINI_3_1_FLASH_IMAGE)?;
+    Ok((chat, images))
+}
+```
+
+In production, pass a refreshable `JsonHttpAuth` hook to `provider_config`.
+Set a deadline for token refresh. The HTTP timeout starts after the hook
+returns. The hook can obtain tokens through Application Default Credentials
+or another Cloud identity. See
+[Google Cloud authentication](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/start/gcp-auth).
+
 ## Development
 
 ```sh
@@ -251,6 +295,9 @@ cargo clippy -p ai-models-google --all-targets --all-features -- -D warnings
 
 ### Key Code
 
+- `ai_models_google::vertex::provider_config` builds Vertex settings from a
+  project, location, and auth hook. The `vertex` module exports the Vertex
+  `PROVIDER_ID` and catalog specs.
 - `src/google/mod.rs` - `GoogleModel::from_config`, model construction,
   `Model::stream`, and request dispatch
 - `src/catalog.rs` - Google provider id, model spec constants, `CATALOG`,
@@ -281,6 +328,8 @@ cargo clippy -p ai-models-google --all-targets --all-features -- -D warnings
 
 ### Related Docs
 
+- [Architecture](../../docs/architecture.md)
+- [Vertex AI protocol](../../docs/protocol/vertex-ai.md)
 - [`../../docs/protocol/model-capabilities.md`](../../docs/protocol/model-capabilities.md)
 - [`../../docs/protocol/provider-registry.md`](../../docs/protocol/provider-registry.md)
 - [`../../docs/protocol/provider-call-controls.md`](../../docs/protocol/provider-call-controls.md)

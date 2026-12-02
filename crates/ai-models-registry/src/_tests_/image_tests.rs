@@ -28,6 +28,14 @@ async fn image_factories_forward_specs_and_provider_settings() {
             "Bearer registry-key",
             json!({"data":[{"b64_json":"AQ=="}],"output_format":"png"}),
         ),
+        #[cfg(feature = "vertex")]
+        (
+            "vertex",
+            "/models/unlisted-model:generateContent",
+            "Authorization",
+            "Bearer registry-key",
+            json!({"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"AQ=="}}]}}]}),
+        ),
     ];
     for (provider, path, auth_header, auth_value, body) in cases {
         let (http, requests) = json_client(body);

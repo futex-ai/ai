@@ -68,48 +68,10 @@ pub const GEMINI_3_6_FLASH: ModelSpec = ModelSpec {
 };
 
 /// Low-latency Gemini model whose default low effort uses native minimal thinking.
-pub const GEMINI_3_5_FLASH_LITE: ModelSpec = ModelSpec {
-    provider: PROVIDER_ID,
-    provider_model_id: Cow::Borrowed(FLASH_LITE_ID),
-    context_window_tokens: 1_048_576,
-    max_output_tokens: 65_536,
-    efforts: supported_efforts(EffortProfile::FlashLite),
-    default_effort: Some(Effort::Low),
-    forced_tool_choice: ForcedToolChoice::Always,
-    sampling: Sampling::Adjustable,
-    supports_stop_sequences: true,
-    supports_deferred: false,
-    requires_output_limit: false,
-    replay_efforts: Cow::Borrowed(&Effort::ALL),
-    features: Cow::Borrowed(GEMINI_FEATURES),
-    routing: Some(RoutingTiers {
-        intelligence: IntelligenceScore::Seven,
-        speed: SpeedTier::VeryFast,
-        cost: CostTier::Low,
-    }),
-};
+pub const GEMINI_3_5_FLASH_LITE: ModelSpec = flash_lite_spec(PROVIDER_ID);
 
 /// Gemini image generation model.
-pub const GEMINI_3_1_FLASH_IMAGE: ModelSpec = ModelSpec {
-    provider: PROVIDER_ID,
-    provider_model_id: Cow::Borrowed(IMAGE_ID),
-    context_window_tokens: 131_072,
-    max_output_tokens: 0,
-    efforts: supported_efforts(EffortProfile::Image),
-    default_effort: None,
-    forced_tool_choice: ForcedToolChoice::Always,
-    sampling: Sampling::Adjustable,
-    supports_stop_sequences: true,
-    supports_deferred: false,
-    requires_output_limit: false,
-    replay_efforts: Cow::Borrowed(&[]),
-    features: Cow::Borrowed(IMAGE_FEATURES),
-    routing: Some(RoutingTiers {
-        intelligence: IntelligenceScore::Nine,
-        speed: SpeedTier::Fast,
-        cost: CostTier::Medium,
-    }),
-};
+pub const GEMINI_3_1_FLASH_IMAGE: ModelSpec = flash_image_spec(PROVIDER_ID);
 
 /// One spec for each known Google provider model.
 pub const CATALOG: &[ModelSpec] = &[
@@ -121,6 +83,52 @@ pub const CATALOG: &[ModelSpec] = &[
 /// Returns Google models known to this provider crate.
 pub fn known_models() -> Vec<ModelSpec> {
     CATALOG.to_vec()
+}
+
+pub(crate) const fn flash_lite_spec(provider: ProviderId) -> ModelSpec {
+    ModelSpec {
+        provider,
+        provider_model_id: Cow::Borrowed(FLASH_LITE_ID),
+        context_window_tokens: 1_048_576,
+        max_output_tokens: 65_536,
+        efforts: supported_efforts(EffortProfile::FlashLite),
+        default_effort: Some(Effort::Low),
+        forced_tool_choice: ForcedToolChoice::Always,
+        sampling: Sampling::Adjustable,
+        supports_stop_sequences: true,
+        supports_deferred: false,
+        requires_output_limit: false,
+        replay_efforts: Cow::Borrowed(&Effort::ALL),
+        features: Cow::Borrowed(GEMINI_FEATURES),
+        routing: Some(RoutingTiers {
+            intelligence: IntelligenceScore::Seven,
+            speed: SpeedTier::VeryFast,
+            cost: CostTier::Low,
+        }),
+    }
+}
+
+pub(crate) const fn flash_image_spec(provider: ProviderId) -> ModelSpec {
+    ModelSpec {
+        provider,
+        provider_model_id: Cow::Borrowed(IMAGE_ID),
+        context_window_tokens: 131_072,
+        max_output_tokens: 0,
+        efforts: supported_efforts(EffortProfile::Image),
+        default_effort: None,
+        forced_tool_choice: ForcedToolChoice::Always,
+        sampling: Sampling::Adjustable,
+        supports_stop_sequences: true,
+        supports_deferred: false,
+        requires_output_limit: false,
+        replay_efforts: Cow::Borrowed(&[]),
+        features: Cow::Borrowed(IMAGE_FEATURES),
+        routing: Some(RoutingTiers {
+            intelligence: IntelligenceScore::Nine,
+            speed: SpeedTier::Fast,
+            cost: CostTier::Medium,
+        }),
+    }
 }
 
 #[cfg(test)]

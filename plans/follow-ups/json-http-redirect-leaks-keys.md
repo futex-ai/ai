@@ -12,7 +12,7 @@
   - **Retry layer:** `RetryingModel` in `crates/ai-models-policy`. It repeats a model call after a rate-limited or transient failure, before the first model event.
 - **Background:**
   - The provider transport follows up to 10 redirects. A 307 or 308 redirect sends the same method and body again.
-  - A 303 response, or a 301 or 302 response to a POST, makes the next hop a GET without the body. A 307 or 308 response to a multipart request comes back without a follow, because that body cannot be replayed.
+  - A 303 response, or a 301 or 302 response to a POST, makes the next hop a GET without the body. The adapter can receive that GET response as the result of the original call. A 307 or 308 response to a multipart request comes back without a follow, because that body cannot be replayed.
   - Before 2026-11-02, reqwest 0.13.4 removed only standard authorization and cookie headers on cross-origin redirects.
   - Anthropic sends its key in `x-api-key`. Google sends its key in `x-goog-api-key`. That earlier transport kept both headers on cross-origin redirects.
   - The shared transport now removes auth-hook headers and standard credential headers whenever a hop has another origin. It restores them only on the original origin.
@@ -28,7 +28,7 @@
   - On 2026-11-26, a loopback gateway returned HTTP 307 to the OpenAI Decisions adapter. One call sent two authenticated POSTs with the same body. The Decisions protocol requires one request for each call.
   - The fix opted the Decisions adapter out of redirects with a per-request setting of the `json-http` request builder, in `crates/ai-models-openai/src/openai/decisions/client.rs`. With the setting, a buffered call returns the first 3xx response, and an SSE call returns its HTTP status error.
   - Review round 2 of the same branch made the reqwest transport skip the body of that 3xx under the setting. It keeps the status and headers, so a failed body read cannot turn the redirect into a transient failure.
-  - Only the Decisions adapter uses the setting. Every other adapter still follows redirects, also the TypeSafe judgment adapter, which sends a POST through the same transport.
+  - The Decisions adapter and Vertex chat and image generation use the setting. The TypeSafe judgment adapter sends a POST through the transport with redirects enabled.
   - A 3xx response that reaches an adapter has the invalid output kind, as `docs/protocol/model-policies.md` says for an unexpected status below 400.
   - Two adapters send GET requests. The Google video adapter polls its operation and downloads the video sample, and the xAI adapter polls deferred completions.
   - The item of 2026-11-02 judged that the providers of this workspace do not use redirects in normal operation. No test or live run checks whether a provider GET gets a redirect.

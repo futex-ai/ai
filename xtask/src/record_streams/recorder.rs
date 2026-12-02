@@ -2,12 +2,10 @@
 
 use std::sync::Arc;
 
-use ai_interface::ProviderId;
-use ai_models_registry::ProviderConfig;
 use ai_testkit::{
     error::Result,
     outcome::StepOutcome,
-    provider::{ModelFactory, Provider},
+    provider::ModelFactory,
     runner::ConformanceRunner,
     scenario::Scenario,
     storage::{RecordingSource, RecordingStorage, ScenarioRecording},
@@ -15,8 +13,10 @@ use ai_testkit::{
 use async_trait::async_trait;
 use json_http::{
     DynJsonHttpTransport, TransportBackedJsonHttpClient,
-    test_support::{MemoryRecordingLog, RecordingLog, RecordingTransport, Redactor},
+    test_support::{MemoryRecordingLog, RecordingLog, RecordingTransport},
 };
+
+use super::settings::RecordingSettings;
 
 #[cfg_attr(test, unimock::unimock(api = RecordingTransportFactoryMock))]
 /// Builds a fresh recording wrapper for one scenario.
@@ -47,7 +47,7 @@ pub(super) struct RecordingSummary {
 /// Runs only the four success probes, without retrying failed calls.
 pub(super) trait StreamRecorder: Send + Sync {
     /// Records a selected provider using its explicit credential.
-    async fn record(&self, provider: Provider, key: &str) -> Result<RecordingSummary>;
+    async fn record(&self, settings: &RecordingSettings) -> Result<RecordingSummary>;
 }
 
 /// Coordinates injected adapters, transport factories, execution, and storage.
@@ -77,39 +77,34 @@ impl ProviderStreamRecorder {
 
 #[async_trait]
 impl StreamRecorder for ProviderStreamRecorder {
-    async fn record(&self, provider: Provider, key: &str) -> Result<RecordingSummary> {
+    async fn record(&self, settings: &RecordingSettings) -> Result<RecordingSummary> {
+        let provider = settings.provider;
         let mut summary = RecordingSummary {
             recorded: 0,
             failed: 0,
         };
-        let redactor = Redactor::new([key.to_owned()]);
         for scenario in Scenario::SUCCESS {
             let spec = provider.model(scenario)?;
             let log: Arc<dyn RecordingLog + Send + Sync> = Arc::new(MemoryRecordingLog::default());
             let client = Arc::new(TransportBackedJsonHttpClient::new(
                 self.transports.create(log.clone()),
             ));
-            let model = self.models.build(
-                provider,
-                &spec.text_id(),
-                client,
-                ProviderConfig::new(ProviderId::new(provider.name()), key),
-            )?;
+            let model =
+                self.models
+                    .build(provider, &spec.text_id(), client, settings.config.clone())?;
             let result = self
                 .runner
-                .execute(model, scenario, spec.default_effort, &redactor)
+                .execute(model, scenario, spec.default_effort, &settings.redactor)
                 .await;
-            self.storage.write(
-                provider,
-                scenario,
-                &ScenarioRecording {
-                    source: RecordingSource::Recorded,
-                    catalog_model_id: spec.text_id(),
-                    base_url: None,
-                    effort: spec.default_effort,
-                    exchanges: log.snapshot(),
-                },
-            )?;
+            let mut recording = ScenarioRecording {
+                source: RecordingSource::Recorded,
+                catalog_model_id: spec.text_id(),
+                base_url: settings.config.base_url.clone(),
+                effort: spec.default_effort,
+                exchanges: log.snapshot(),
+            };
+            settings.sanitize(&mut recording);
+            self.storage.write(provider, scenario, &recording)?;
             let outcome = result?;
             summary.recorded += 1;
             if outcome
@@ -123,6 +118,10 @@ impl StreamRecorder for ProviderStreamRecorder {
         Ok(summary)
     }
 }
+
+#[cfg(test)]
+#[path = "_tests_/recorder_test_support.rs"]
+mod recorder_test_support;
 
 #[cfg(test)]
 #[path = "_tests_/recorder_tests.rs"]

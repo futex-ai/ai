@@ -1,6 +1,6 @@
 //! Catalog iteration and normalized live-response assertions.
 
-use std::{env, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use ai_interface::{
     ConversationMessage, DynModel, Effort, ModelCallControls, ModelCompletionMode,
@@ -8,6 +8,7 @@ use ai_interface::{
     NoopLogger,
 };
 use ai_models_policy::RetryingModel;
+use ai_models_registry::Registry;
 use ai_testkit::event_snapshot::ModelEventSnapshot;
 use ai_tool_calling::{
     Agent, AgentEvent, AgentRequest, InMemoryToolOutputStore, RunOutcome, ToolCallingRuntime,
@@ -21,7 +22,6 @@ use super::{
     validation_tests::validate_response,
 };
 
-const API_KEY_ENV: &str = "LIVE_MODEL_API_KEY";
 pub(super) const EXPECTED_TEXT: &str = "LIVE_MODEL_API_OK";
 pub(super) const MARKER_MISS_FAILURE: &str = "assistant response did not contain the probe marker";
 const EVENT_PARITY_FAILURE: &str = "assistant events did not have terminal parity";
@@ -29,21 +29,16 @@ pub(super) const MODEL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// Runs the synchronous probe before the provider's catalog probes.
 ///
-/// `LiveProvider` owns catalog selection, authentication, and adapter construction.
-/// Both paths build production adapters with `ReqwestJsonHttpClient` and explicit
-/// authentication, then wrap them in the standard `RetryingModel` policy.
-/// Each adapter is passed as a `DynModel`. Provider-specific selection stays at
-/// this composition boundary.
+/// Both paths build production adapters through the same configured registry.
+/// They use the standard `RetryingModel` policy.
 pub(super) async fn run_live_provider(provider: LiveProvider) {
-    run_synchronous_stream_probe(provider).await;
-    run_catalog(provider).await;
+    let client: Arc<dyn JsonHttpClient> = Arc::new(ReqwestJsonHttpClient::new());
+    let registry = Registry::new(client).with_provider(provider.live_config());
+    run_synchronous_stream_probe(provider, &registry).await;
+    run_catalog(provider, &registry).await;
 }
 
-async fn run_catalog(provider: LiveProvider) {
-    let api_key = live_api_key();
-
-    let client: Arc<dyn JsonHttpClient> = Arc::new(ReqwestJsonHttpClient::new());
-    let auth = provider.auth(api_key);
+async fn run_catalog(provider: LiveProvider, registry: &Registry) {
     let catalog = provider.chat_probes();
     assert!(
         !catalog.is_empty(),
@@ -58,11 +53,7 @@ async fn run_catalog(provider: LiveProvider) {
             spec.text_id(),
             probe.effort.map_or("provider default", Effort::as_str)
         );
-        let model: DynModel = Arc::new(RetryingModel::with_standard_retry(provider.build(
-            client.clone(),
-            auth.clone(),
-            spec,
-        )));
+        let model = retrying_model(registry, spec);
         failures.extend(
             run_probe_with_marker_retry(
                 provider,
@@ -83,20 +74,14 @@ async fn run_catalog(provider: LiveProvider) {
     );
 }
 
-async fn run_synchronous_stream_probe(provider: LiveProvider) {
-    let api_key = live_api_key();
+async fn run_synchronous_stream_probe(provider: LiveProvider, registry: &Registry) {
     let probe = provider
         .chat_probes()
         .into_iter()
         .next()
         .expect("live provider chat catalog must not be empty");
     let spec = &probe.spec;
-    let client: Arc<dyn JsonHttpClient> = Arc::new(ReqwestJsonHttpClient::new());
-    let model: DynModel = Arc::new(RetryingModel::with_standard_retry(provider.build(
-        client,
-        provider.auth(api_key),
-        spec,
-    )));
+    let model = retrying_model(registry, spec);
     let failures = run_probe_with_marker_retry(
         provider,
         spec,
@@ -110,6 +95,13 @@ async fn run_synchronous_stream_probe(provider: LiveProvider) {
         "synchronous stream probe failure(s):\n{}",
         failures.join("\n")
     );
+}
+
+fn retrying_model(registry: &Registry, spec: &ModelSpec) -> DynModel {
+    let model = registry
+        .model(spec)
+        .expect("registered model provider and config");
+    Arc::new(RetryingModel::with_standard_retry(model))
 }
 
 pub(super) async fn run_probe_with_marker_retry(
@@ -246,14 +238,4 @@ pub(super) fn probe_controls(
             completion_mode,
         },
     }
-}
-
-fn live_api_key() -> String {
-    let api_key = env::var(API_KEY_ENV)
-        .unwrap_or_else(|_| panic!("{API_KEY_ENV} must contain the provider API credential"));
-    assert!(
-        !api_key.trim().is_empty(),
-        "{API_KEY_ENV} must not be empty"
-    );
-    api_key
 }

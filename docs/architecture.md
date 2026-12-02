@@ -62,6 +62,11 @@ conversion of the replay items of its own provider in the old stored
 format, as the [conversation parts protocol](protocol/conversation-parts.md)
 says.
 
+The Google crate maps Gemini requests and responses for the Gemini Developer
+API and Vertex AI. The two providers have their own registry settings,
+catalogs, and replay identities. The Vertex adapter uses a Cloud project
+route and host-supplied bearer authentication.
+
 The compatible engine is one adapter for the Chat Completions protocol. The
 engine owns all the behavior that the five Chat Completions providers share.
 A dialect sets only the values that differ for one provider. The

@@ -1,11 +1,11 @@
 //! Private typed Gemini parts and versioned continuation payloads.
 
-use ai_interface::{ErrorKind, ModelResult, ProviderState};
+use ai_interface::{ErrorKind, ModelResult, ProviderId, ProviderState};
 use ai_models_core::ErrorContext;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::PROVIDER_ID;
+use super::api::GeminiApi;
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,10 +62,14 @@ impl GooglePartState {
             .any(|part| part.thought_signature.is_some())
     }
 
-    pub(super) fn encode(&self, model: &str) -> Result<ProviderState, serde_json::Error> {
+    pub(super) fn encode(
+        &self,
+        provider: ProviderId,
+        model: &str,
+    ) -> Result<ProviderState, serde_json::Error> {
         let value = serde_json::to_value(self)?;
         Ok(ProviderState {
-            provider: PROVIDER_ID,
+            provider,
             model: model.to_owned(),
             version: 1,
             payload: match value {
@@ -78,15 +82,20 @@ impl GooglePartState {
     pub(super) fn decode(
         state: &ProviderState,
         context: &ErrorContext,
+        api: GeminiApi,
     ) -> ModelResult<Option<Self>> {
-        if state.provider != PROVIDER_ID {
+        if state.provider != api.provider_id() {
             return Ok(None);
         }
+        let provider = match api {
+            GeminiApi::Developer => "Google",
+            GeminiApi::Vertex => "Vertex",
+        };
         if state.version != 1 {
             return Err(context.model_error(
                 ErrorKind::InvalidRequest,
                 format!(
-                    "Google provider state has unsupported version {}",
+                    "{provider} provider state has unsupported version {}",
                     state.version
                 ),
             ));
@@ -95,7 +104,7 @@ impl GooglePartState {
             Ok(payload) => Ok(Some(payload)),
             Err(_) => Err(context.model_error(
                 ErrorKind::InvalidRequest,
-                "Google provider state has an invalid payload",
+                format!("{provider} provider state has an invalid payload"),
             )),
         }
     }

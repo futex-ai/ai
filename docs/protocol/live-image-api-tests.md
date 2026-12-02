@@ -14,13 +14,11 @@ mapping tests.
 
 ## Scope
 
-The initial provider set is Google and OpenAI because those are the providers
-that currently implement `ImageGenerator`. Each provider test obtains the specs
-of its crate's `CATALOG` and selects every spec advertising
-`ModelFeature::ImageGeneration`. Adding an image model to an existing catalog
+The suite covers Google, OpenAI, and Vertex. Each provider test selects the
+specs that advertise `ModelFeature::ImageGeneration` in that provider's
+catalog. Adding an image model to an existing catalog
 therefore adds live coverage automatically. A credential-free guard fails when
-an image-capable catalog provider has no registered live-image adapter or CI
-matrix entry.
+an image-capable catalog provider has no registered live-image adapter.
 
 The live probe covers text-to-image generation only. Image editing, reference
 images, multiple outputs, masks, streaming, exact visual similarity, pricing,
@@ -34,8 +32,10 @@ separate change, but that change must register the provider with this suite.
 credential-free registry, workflow, runner, retry, and validation tests. Every
 provider test:
 
-1. Requires a non-empty `LIVE_IMAGE_API_KEY`; missing credentials fail rather
-   than skip.
+1. Requires the selected provider's credential. Vertex reads
+   `LIVE_VERTEX_PROJECT`, `LIVE_VERTEX_LOCATION`, and
+   `LIVE_VERTEX_ACCESS_TOKEN`. The Google and OpenAI tests read
+   `LIVE_IMAGE_API_KEY`. Missing credentials fail the explicit live run.
 2. Loads every image-capable entry from the provider catalog and constructs the
    production adapter with `ReqwestJsonHttpClient`, explicit authentication,
    and the catalog's upstream model id.
@@ -84,8 +84,8 @@ targeting `main`, on the default branch on a daily schedule, and by manual
 dispatch. Forked and Dependabot pull requests do not receive credentials and
 skip the credentialed jobs. The workflow must not use `pull_request_target`.
 
-The workflow uses one matrix entry per registered image provider and limits
-parallelism to one. Each attempt requests one low-quality image; providers such
+The workflow uses one matrix entry per configured image provider and limits
+parallelism to one. Each attempt requests one low-quality image. Providers such
 as Google may deliberately ignore that quality preference. A successful first
 attempt makes one billable request, while transient failures may result in up
 to three billable attempts per catalog model. A timed-out attempt may still be
@@ -104,6 +104,10 @@ On an eligible event, a missing secret is a failing configuration error. Live
 calls are billable. Catalog growth adds one ordinary attempt, and no more than
 three attempts under the retry policy, per new image-capable entry per run.
 
+The Vertex probe runs on demand with its own Cloud settings. A dedicated CI
+job needs a scoped Cloud identity.
+[Vertex live CI follow-up](../../plans/follow-ups/vertex-live-api-ci.md)
+
 ## Local Invocation
 
 Run one provider explicitly with its billable credential:
@@ -112,6 +116,12 @@ Run one provider explicitly with its billable credential:
 LIVE_IMAGE_API_KEY="$OPENAI_API_KEY" cargo test --locked -p xtask \
   --test live_images catalog_tests::openai_image_catalog \
   -- --ignored --exact --nocapture
+```
+
+With the three `LIVE_VERTEX_*` variables set, run the Vertex image catalog.
+
+```sh
+cargo test --locked -p xtask --test live_images vertex -- --ignored --nocapture
 ```
 
 Run all credential-free registry, runner, retry, validation, and workflow tests
@@ -123,8 +133,8 @@ cargo test --locked -p xtask --test live_images
 
 ## Extending Coverage
 
-Adding an image-capable catalog entry to Google or OpenAI requires no workflow
-change: the provider's `CATALOG` is filtered by
+Adding an image-capable catalog entry to a registered provider requires no
+workflow change. The provider's `CATALOG` is filtered by
 `ModelFeature::ImageGeneration` automatically. The credential-free registry
 test must continue to pass, proving the entry can construct the production
 adapter through `DynImageGenerator`.
@@ -143,6 +153,9 @@ Adding another image provider requires all of the following in the same change:
    `live-images.yml` matrix.
 5. Extend this protocol's credential table and run the complete
    credential-free `live_images` suite before attempting the billable test.
+
+Vertex starts with local credentialed coverage. Its CI job and credential
+table entry follow when the scoped Cloud identity is available.
 
 ## Related Protocols
 

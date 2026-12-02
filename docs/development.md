@@ -24,8 +24,7 @@ guards with:
 cargo test --locked -p xtask --test live_models
 ```
 
-To test one provider against the real API, set `LIVE_MODEL_API_KEY` and run the
-corresponding ignored test, for example:
+For an API-key provider, set `LIVE_MODEL_API_KEY` and run its ignored test.
 
 ```sh
 LIVE_MODEL_API_KEY="$OPENAI_API_KEY" cargo test --locked -p xtask --test live_models \
@@ -43,7 +42,7 @@ lists the providers that the workflow runs and their secrets.
 ## Live image checks
 
 Credentialed image checks live in `xtask/tests/live_images/mod.rs`. They select
-every Google and OpenAI catalog spec advertising `ImageGeneration`, construct
+every Google, OpenAI, and Vertex catalog spec advertising `ImageGeneration`, construct
 the production adapter behind `DynImageGenerator`, and request one square image
 per attempt. Run the credential-free guards or one billable provider catalog
 with:
@@ -59,6 +58,21 @@ The `Live image APIs` workflow runs both provider catalogs for trusted
 same-repository pull requests, daily, and on manual dispatch. It uses
 `GOOGLE_API_KEY` and `OPENAI_API_KEY`, runs providers sequentially, and may make
 up to three billable attempts per catalog model after transient failures.
+
+## Vertex live checks
+
+Set `LIVE_VERTEX_PROJECT`, `LIVE_VERTEX_LOCATION`, and
+`LIVE_VERTEX_ACCESS_TOKEN` for the ignored Vertex tests. Use a short-lived
+OAuth token for the configured Cloud project. These commands make billable
+calls for the chat catalog, one tool round trip, and the image catalog.
+
+```sh
+cargo test --locked -p xtask --test live_models vertex -- --ignored --nocapture
+cargo test --locked -p xtask --test live_images vertex -- --ignored --nocapture
+```
+
+For the Cloud prerequisites, see the
+[Vertex quick start](../crates/ai-models-google/README.md#vertex-ai).
 
 ## Live judgment checks
 

@@ -1,6 +1,8 @@
 //! Typed adapter construction failures without credentials or transport diagnostics.
 
 use ai_interface::ProviderId;
+#[cfg(feature = "vertex")]
+use ai_models_google::vertex::{self, VertexConfigError};
 use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,6 +29,20 @@ pub enum BuildError {
         /// Provider selected by the model spec.
         provider: ProviderId,
     },
+    /// The provider needs an explicit endpoint prefix.
+    #[error("[ai_models_registry/error] provider `{provider}` has no base URL")]
+    MissingBaseUrl {
+        /// Provider selected by the model spec.
+        provider: ProviderId,
+    },
+    /// The Vertex endpoint or model name is invalid.
+    #[cfg(feature = "vertex")]
+    #[error("[ai_models_registry/error] invalid Vertex configuration: {source}")]
+    InvalidVertexConfig {
+        /// Safe detail about the invalid Vertex setting.
+        #[source]
+        source: VertexConfigError,
+    },
     /// No enabled feature includes this provider.
     #[error("[ai_models_registry/error] provider `{provider}` is not included")]
     ProviderNotIncluded {
@@ -41,6 +57,18 @@ pub enum BuildError {
         /// Requested adapter boundary.
         modality: Modality,
     },
+}
+
+#[cfg(feature = "vertex")]
+impl BuildError {
+    pub(crate) fn vertex(source: VertexConfigError) -> Self {
+        match source {
+            VertexConfigError::MissingBaseUrl => Self::MissingBaseUrl {
+                provider: vertex::PROVIDER_ID,
+            },
+            source => Self::InvalidVertexConfig { source },
+        }
+    }
 }
 
 /// Result of constructing one adapter from a model spec.

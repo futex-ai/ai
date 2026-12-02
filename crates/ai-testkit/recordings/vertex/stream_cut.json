@@ -1,0 +1,61 @@
+{
+  "source": "synthetic",
+  "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+  "base_url": "https://aiplatform.googleapis.com/v1/projects/vertex-test/locations/global/publishers/google",
+  "effort": "low",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://aiplatform.googleapis.com/v1/projects/vertex-test/locations/global/publishers/google/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+        "headers": {
+          "Authorization": "[redacted]"
+        },
+        "body": {
+          "kind": "json",
+          "value": {
+            "contents": [
+              {
+                "parts": [
+                  {
+                    "text": "Reply with exactly Done."
+                  }
+                ],
+                "role": "user"
+              }
+            ],
+            "generationConfig": {
+              "thinkingConfig": {
+                "thinkingLevel": "MINIMAL"
+              }
+            },
+            "systemInstruction": {
+              "parts": [
+                {
+                  "text": "Follow the user's instructions. Keep answers short."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "kind": "sse",
+        "status": 200,
+        "events": [
+          {
+            "event": null,
+            "data": "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Do\"}],\"role\":\"model\"}}]}"
+          }
+        ],
+        "end": {
+          "kind": "failure",
+          "after_events": 1,
+          "failure": {
+            "class": "transport"
+          }
+        }
+      }
+    }
+  ]
+}

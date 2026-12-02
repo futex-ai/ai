@@ -1,12 +1,18 @@
-//! Provider catalogs, authentication, and production adapter construction.
+//! Provider catalogs and settings for live and offline probes.
 
 use std::collections::BTreeMap;
+use std::env;
 use std::iter;
 use std::sync::Arc;
 
-use ai_interface::{DynModel, Effort, ModelFeature, ModelSpec, ProviderId};
-use ai_models_registry::{ProviderConfig, Registry, catalog};
-use json_http::{DynJsonHttpAuth, DynJsonHttpClient, StaticHeaderAuth};
+use ai_interface::{Effort, ModelFeature, ModelSpec, ProviderId};
+use ai_models_google::vertex;
+use ai_models_registry::{ProviderConfig, catalog};
+use json_http::StaticHeaderAuth;
+
+use super::live_vertex;
+
+const API_KEY_ENV: &str = "LIVE_MODEL_API_KEY";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum LiveProvider {
@@ -17,6 +23,7 @@ pub(super) enum LiveProvider {
     MiniMax,
     OpenAi,
     Qwen,
+    Vertex,
     Xai,
 }
 
@@ -30,7 +37,7 @@ pub(super) struct LiveProbe {
 }
 
 impl LiveProvider {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Anthropic,
         Self::DeepSeek,
         Self::Google,
@@ -38,6 +45,7 @@ impl LiveProvider {
         Self::MiniMax,
         Self::OpenAi,
         Self::Qwen,
+        Self::Vertex,
         Self::Xai,
     ];
 
@@ -56,6 +64,7 @@ impl LiveProvider {
             Self::MiniMax => ai_models_compat::minimax::PROVIDER_ID,
             Self::OpenAi => ai_models_openai::PROVIDER_ID,
             Self::Qwen => ai_models_compat::qwen::PROVIDER_ID,
+            Self::Vertex => vertex::PROVIDER_ID,
             Self::Xai => ai_models_compat::xai::PROVIDER_ID,
         }
     }
@@ -101,7 +110,23 @@ impl LiveProvider {
             .collect()
     }
 
-    pub(super) fn auth(self, api_key: String) -> DynJsonHttpAuth {
+    /// Loads the selected provider's credentials and route.
+    pub(super) fn live_config(self) -> ProviderConfig {
+        match self {
+            Self::Vertex => live_vertex::live_config(),
+            _ => self.api_key_config(live_api_key()),
+        }
+    }
+
+    /// Builds settings for registry construction without real credentials.
+    pub(super) fn placeholder_config(self) -> ProviderConfig {
+        match self {
+            Self::Vertex => live_vertex::placeholder_config(),
+            _ => self.api_key_config("credential-free-construction-key".to_owned()),
+        }
+    }
+
+    fn api_key_config(self, api_key: String) -> ProviderConfig {
         let auth = match self {
             Self::Anthropic => {
                 StaticHeaderAuth::new(BTreeMap::from([("x-api-key".to_owned(), api_key)]))
@@ -109,22 +134,21 @@ impl LiveProvider {
             Self::Google => {
                 StaticHeaderAuth::new(BTreeMap::from([("x-goog-api-key".to_owned(), api_key)]))
             }
+            Self::Vertex => unreachable!("Vertex AI requires Cloud project credentials"),
             _ => StaticHeaderAuth::bearer_token(api_key),
         };
-        Arc::new(auth)
+        ProviderConfig::with_auth(self.provider_id(), Arc::new(auth))
     }
+}
 
-    pub(super) fn build(
-        self,
-        client: DynJsonHttpClient,
-        auth: DynJsonHttpAuth,
-        spec: &ModelSpec,
-    ) -> DynModel {
-        Registry::new(client)
-            .with_provider(ProviderConfig::with_auth(self.provider_id(), auth))
-            .model(spec)
-            .expect("registered model provider and config")
-    }
+fn live_api_key() -> String {
+    let api_key = env::var(API_KEY_ENV)
+        .unwrap_or_else(|_| panic!("{API_KEY_ENV} must contain the provider API credential"));
+    assert!(
+        !api_key.trim().is_empty(),
+        "{API_KEY_ENV} must not be empty"
+    );
+    api_key
 }
 
 #[test]

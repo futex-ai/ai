@@ -1,0 +1,69 @@
+---
+source: crates/ai-testkit/tests/_tests_/conformance_tests.rs
+description: "Today's vertex adapter result for image_input using vertex/gemini-3.5-flash-lite synthetic recordings."
+expression: outcome
+---
+{
+  "steps": [
+    {
+      "kind": "response",
+      "events": [
+        {
+          "TextDelta": {
+            "part_index": 0,
+            "delta": "Do"
+          }
+        },
+        {
+          "TextDelta": {
+            "part_index": 0,
+            "delta": "ne"
+          }
+        },
+        {
+          "Usage": {
+            "usage": {
+              "input_tokens": 15,
+              "output_tokens": 9,
+              "cached_input_tokens": 5,
+              "reasoning_tokens": 4,
+              "total_tokens": 33,
+              "estimated_cost_microusd": 0
+            }
+          }
+        },
+        {
+          "Finish": {
+            "finish_reason": "Stop",
+            "provider": "vertex",
+            "model_id": "gemini-3.5-flash-lite",
+            "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+            "effort": "low"
+          }
+        }
+      ],
+      "response": {
+        "provider": "vertex",
+        "model_id": "gemini-3.5-flash-lite",
+        "catalog_model_id": "vertex/gemini-3.5-flash-lite",
+        "effort": "low",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Done"
+          }
+        ],
+        "finish_reason": "Stop",
+        "usage": {
+          "input_tokens": 15,
+          "output_tokens": 9,
+          "cached_input_tokens": 5,
+          "reasoning_tokens": 4,
+          "total_tokens": 33,
+          "estimated_cost_microusd": 0
+        }
+      }
+    }
+  ],
+  "remaining_exchanges": 0
+}

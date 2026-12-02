@@ -21,7 +21,7 @@ combined catalog.
 | Field | Meaning | When not set |
 | --- | --- | --- |
 | Provider | The `ProviderId` of the provider | Always set |
-| Base URL | The scheme, the host, and an optional path prefix of every request | The default base URL of the provider |
+| Base URL | The scheme, the host, and an optional path prefix of every request | The default base URL of the provider, when it has one |
 | Auth | An API key or an auth hook | Always set |
 | Extra headers | Headers that every request of the provider carries | No extra headers |
 | Timeouts | The idle timeout, the total timeout, and the poll interval | The adapter defaults |
@@ -42,6 +42,7 @@ combined catalog.
 | `anthropic` | `https://api.anthropic.com` | `/v1/messages` |
 | `openai` | `https://api.openai.com` | `/v1/responses`, `/v1/images/generations`, `/v1/images/edits`, `/v1/audio/transcriptions`, `/v1/decisions` |
 | `google` | `https://generativelanguage.googleapis.com` | `/v1beta/models/{model}:streamGenerateContent?alt=sse`, `/v1/models/{model}:generateContent`, `/v1beta/models/{model}:predictLongRunning`, `/v1beta/{operation}` |
+| `vertex` | [Explicit project and location prefix](vertex-ai.md#project-settings) | `/models/{model}:streamGenerateContent?alt=sse`, `/models/{model}:generateContent` |
 | `deepseek` | `https://api.deepseek.com` | `/chat/completions` |
 | `kimi` | `https://api.moonshot.ai` | `/v1/chat/completions` |
 | `qwen` | `https://dashscope-intl.aliyuncs.com/compatible-mode` | `/v1/chat/completions` |
@@ -63,6 +64,7 @@ regional endpoint covered only part of a provider.
 | --- | --- |
 | `anthropic` | `x-api-key` header |
 | `google` | `x-goog-api-key` header |
+| `vertex` | `Authorization: Bearer <access token>` header |
 | Every other provider | `Authorization: Bearer <key>` |
 
 - With an auth hook, each adapter applies the hook to every request instead.
@@ -88,7 +90,7 @@ regional endpoint covered only part of a provider.
 | --- | ---: | ---: | ---: |
 | Every streaming model adapter | 120 s | 3,600 s | None |
 | xAI deferred lifecycle | None | 60 s | 5 s |
-| OpenAI and Google image adapters | None | 120 s | None |
+| OpenAI, Google, and Vertex image adapters | None | 120 s | None |
 | OpenAI transcription adapter | None | 60 s | None |
 | OpenAI and TypeSafe judgment adapters | None | 60 s | None |
 | Google video adapter | None | 600 s | 10 s |
@@ -119,6 +121,7 @@ regional endpoint covered only part of a provider.
 | `anthropic` | yes | no | no | no | no |
 | `openai` | yes | yes | no | yes | yes |
 | `google` | yes | yes | yes | no | no |
+| `vertex` | yes | yes | no | no | no |
 | `deepseek`, `kimi`, `qwen`, `minimax`, `xai` | yes | no | no | no | no |
 | `typesafe` | no | no | no | no | yes |
 
@@ -128,10 +131,14 @@ regional endpoint covered only part of a provider.
   provider of the spec.
 - A build fails with a typed error when the provider has no adapter of the
   requested modality.
+- A Vertex model or image build fails with `MissingBaseUrl` when its
+  config has no base URL. An invalid URL or model ID gives
+  `InvalidVertexConfig`.
 - No catalog lists a video model or a transcription model. A host builds
   these adapters from custom specs.
 - The registry has one Cargo feature for each provider. It includes exactly
-  the providers whose features are on.
+  the providers whose features are on. The default features include
+  `vertex`. It can also be enabled independently of `google`.
 - Decision: one registry builds every adapter from a spec and a provider
   config. It is the preferred single factory for hosts. The rejected
   alternative made per-provider constructors such as `new`, `with_auth`, and

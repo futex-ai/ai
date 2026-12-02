@@ -2,6 +2,8 @@
 
 mod catalog_tests;
 mod layout_tests;
+#[path = "../support/live_vertex.rs"]
+mod live_vertex;
 mod provider_tests;
 mod retry_tests;
 mod runner_tests;

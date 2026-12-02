@@ -8,11 +8,14 @@
     feature = "minimax",
     feature = "openai",
     feature = "qwen",
+    feature = "vertex",
     feature = "xai"
 ))]
 use std::sync::Arc;
 
 use ai_interface::{DynModel, ModelSpec};
+#[cfg(feature = "vertex")]
+use ai_models_google::vertex;
 use json_http::DynJsonHttpClient;
 
 use crate::{BuildError, BuildResult, Modality, ProviderConfig};
@@ -60,6 +63,11 @@ pub(crate) fn build(
             spec.clone(),
             config,
         ))),
+        #[cfg(feature = "vertex")]
+        ("vertex", http, config) => match vertex::model_from_config(http, spec.clone(), config) {
+            Ok(model) => Ok(Arc::new(model)),
+            Err(source) => Err(BuildError::vertex(source)),
+        },
         #[cfg(feature = "xai")]
         ("xai", http, config) => Ok(Arc::new(ai_models_compat::xai::XaiModel::from_config(
             http,

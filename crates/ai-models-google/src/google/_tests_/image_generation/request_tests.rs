@@ -6,7 +6,7 @@ use ai_interface::{
 };
 use serde_json::{Value, json};
 
-use crate::google::google_tests::stream_support::error_context;
+use crate::google::{api::GeminiApi, google_tests::stream_support::error_context};
 
 use super::super::request::build_request;
 
@@ -14,6 +14,7 @@ use super::super::request::build_request;
 fn prompt_and_ordered_inputs_map_to_image_only_request() {
     let body = build_request(
         &error_context("gemini-image"),
+        GeminiApi::Developer,
         &ImageGenerationRequest {
             prompt: "Put both products on a table".to_owned(),
             input_images: vec![
@@ -73,6 +74,7 @@ fn aspects_map_exhaustively_and_auto_omits_response_format() {
         let body = serde_json::to_value(
             build_request(
                 &error_context("gemini-image"),
+                GeminiApi::Developer,
                 &ImageGenerationRequest {
                     prompt: "test".to_owned(),
                     aspect,
@@ -96,6 +98,7 @@ fn quality_is_intentionally_ignored() {
         serde_json::to_value(
             build_request(
                 &error_context("gemini-image"),
+                GeminiApi::Developer,
                 &ImageGenerationRequest {
                     prompt: "test".to_owned(),
                     quality,
@@ -118,12 +121,13 @@ fn invalid_local_inputs_are_rejected() {
     assert!(matches!(
         build_request(
             &error_context("gemini-image"),
+            GeminiApi::Developer,
             &ImageGenerationRequest::default()
         ),
         Err(ImageGenerationError::EmptyPrompt { ref core }) if core.kind == ai_interface::ErrorKind::InvalidRequest
     ));
     assert!(matches!(
-        build_request(&error_context("gemini-image"), &ImageGenerationRequest {
+        build_request(&error_context("gemini-image"), GeminiApi::Developer, &ImageGenerationRequest {
             prompt: "edit".to_owned(),
             input_images: vec![ImageGenerationInputImage {
                 data: vec![1],
@@ -142,6 +146,7 @@ fn common_edit_media_types_are_supported() {
         assert!(
             build_request(
                 &error_context("gemini-image"),
+                GeminiApi::Developer,
                 &ImageGenerationRequest {
                     prompt: "edit".to_owned(),
                     input_images: vec![ImageGenerationInputImage {

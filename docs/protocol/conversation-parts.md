@@ -103,6 +103,9 @@ for the old format, and log copies.
   precedence over part order. Caller-created messages keep their part order.
 - An adapter replays all its own state, from any model of its provider.
 - An adapter ignores the provider state of every other provider.
+- The Gemini Developer API and Vertex AI use separate provider state.
+  Vertex sends consecutive tool results for parallel calls in call order.
+  [Vertex replay](vertex-ai.md#replay)
 - An adapter still sends a text part or a tool-call part that carries the
   state of another provider. It sends the part in its portable form.
 - An adapter skips a reasoning part that carries no own state.

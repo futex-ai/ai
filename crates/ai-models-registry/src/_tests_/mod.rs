@@ -13,6 +13,7 @@ mod support;
     feature = "minimax",
     feature = "openai",
     feature = "qwen",
+    feature = "vertex",
     feature = "xai"
 ))]
 mod model_support;
@@ -24,17 +25,25 @@ mod model_support;
     feature = "minimax",
     feature = "openai",
     feature = "qwen",
+    feature = "vertex",
     feature = "xai"
 ))]
 mod model_tests;
 
-#[cfg(any(feature = "google", feature = "openai"))]
+#[cfg(any(feature = "google", feature = "openai", feature = "vertex"))]
 mod image_tests;
 #[cfg(any(feature = "openai", feature = "typesafe"))]
 mod judgment_tests;
-#[cfg(any(feature = "google", feature = "openai", feature = "typesafe"))]
+#[cfg(any(
+    feature = "google",
+    feature = "openai",
+    feature = "typesafe",
+    feature = "vertex"
+))]
 mod media_support;
 #[cfg(feature = "openai")]
 mod transcription_tests;
+#[cfg(feature = "vertex")]
+mod vertex_tests;
 #[cfg(feature = "google")]
 mod video_tests;

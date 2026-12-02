@@ -32,24 +32,26 @@ model spec or to custom defaults, and commit the result. No CI step or
 `check` step compares the committed matrix with the generator output.
 
 `smoke-test` constructs the Anthropic, DeepSeek, Google Gemini, Kimi, MiniMax,
-OpenAI, QwenCloud, and xAI model adapters, the OpenAI transcriber, the Google
-and OpenAI image generators, the Google video generator, and the OpenAI and
-TypeSafe judgment adapters with placeholder credentials. It also runs an
-in-memory tool-output pagination flow. Provider construction does not send network
+OpenAI, QwenCloud, Vertex, and xAI model adapters with placeholder credentials.
+It also builds the OpenAI, Google, and Vertex image generators, the Google
+video generator, the OpenAI transcriber, and the OpenAI and TypeSafe judgment
+adapters. It runs an in-memory tool-output pagination flow.
+Provider construction does not send network
 requests or require real credentials.
 Every provider adapter is built through `ai-models-registry`. The transcriber
 and the video generator use custom specs, because no catalog lists those
 models. Provider crates retain their public constructors.
 
 `tests/live_models.rs` owns the chat live suite and its credential-free guards.
-Each ignored provider test reads one explicit `LIVE_MODEL_API_KEY` and takes
-every chat-capable spec of that provider in the registry's combined catalog. It runs
+Each ignored provider test takes every chat-capable spec of that provider
+from the registry's combined catalog. Vertex uses dedicated Cloud settings.
+The other provider tests read `LIVE_MODEL_API_KEY`. The suite runs
 one probe at the default of the spec, then one probe for each other listed
 effort. The default probe of a spec without a default effort sets no effort.
 Each probe sets the requested effort and sends a real one-step turn through
 the generic tool-calling runtime. Every provider first gets a synchronous
 text-parity probe. The catalog then uses portable
-no-tools, ten-minute, `PreferDeferred` controls: seven providers fall back to
+no-tools, ten-minute, `PreferDeferred` controls. Eight providers fall back to
 their synchronous lifecycle, and xAI uses its deferred lifecycle. Every probe,
 also an xAI deferred probe, must emit text deltas. The text parts of those
 deltas, joined in part position order, must equal the response text. A text
@@ -77,7 +79,7 @@ The judgment workflow additionally requires the repository Actions variable
 The TypeSafe job requires `TYPESAFE_API_KEY`.
 
 `tests/live_images/mod.rs` is the corresponding ignored image suite. It selects
-every Google and OpenAI catalog spec advertising `ImageGeneration`, constructs
+every Google, OpenAI, and Vertex catalog spec advertising `ImageGeneration`, constructs
 the registry adapter behind `DynImageGenerator`, and runs the same safe
 square, low-quality request through each entry sequentially. Failures whose
 error core has the transient or rate limited kind use the shared 100ms/250ms
@@ -86,6 +88,11 @@ Successful responses must contain matching PNG, JPEG, or WebP bytes and the
 expected provider/model identity. Credential-free tests enforce
 catalog registration, adapter construction, retry classes, response
 validation, and workflow secret/event boundaries.
+
+The Vertex model and image suites read `LIVE_VERTEX_PROJECT`,
+`LIVE_VERTEX_LOCATION`, and `LIVE_VERTEX_ACCESS_TOKEN`. Use a short-lived
+OAuth access token. The Vertex model suite also has a separate tool round
+trip with one tool result. These probes run when you select them manually.
 
 No live suite covers video generation, because no catalog lists a video model.
 
@@ -100,10 +107,13 @@ normalized validation, and workflow boundaries.
 None of the live suites makes provider calls during `check` or
 `smoke-test`.
 
-`record-streams --provider <name>` reads `RECORD_API_KEY` and records the
-text, two-turn tool, schema, and image scenarios from `ai-testkit`.
+`record-streams --provider <name>` records the text, two-turn tool, schema,
+and image scenarios from `ai-testkit`.
 Provider names are `anthropic`, `openai`, `google`, `deepseek`, `kimi`,
-`qwen`, `minimax`, and `xai`. The command uses the first chat spec at its
+`qwen`, `minimax`, `vertex`, and `xai`. Vertex reads
+`RECORD_VERTEX_PROJECT`, `RECORD_VERTEX_LOCATION`, and
+`RECORD_VERTEX_ACCESS_TOKEN`. The other providers read `RECORD_API_KEY`.
+The command uses the first chat spec at its
 default. For the tool scenario it uses the first spec whose default can
 think: an effort above disabled, or the provider default. Each file stores
 the text id of the spec and its default effort, or no effort for the
@@ -148,6 +158,10 @@ LIVE_MODEL_API_KEY="$OPENAI_API_KEY" cargo test --locked -p xtask --test live_mo
 # Billable: tests every image-capable OpenAI catalog spec against the real API.
 LIVE_IMAGE_API_KEY="$OPENAI_API_KEY" cargo test --locked -p xtask --test live_images \
   catalog_tests::openai_image_catalog -- --ignored --exact --nocapture
+
+# Billable. Set the LIVE_VERTEX_* variables to run the Vertex probes.
+cargo test --locked -p xtask --test live_models vertex -- --ignored --nocapture
+cargo test --locked -p xtask --test live_images vertex -- --ignored --nocapture
 
 # Billable: tests every TypeSafe judgment catalog spec against the real API.
 LIVE_JUDGMENT_TYPESAFE_API_KEY="$TYPESAFE_API_KEY" cargo test --locked -p xtask \

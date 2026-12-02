@@ -1,5 +1,6 @@
-//! Google Gemini generate-content model client.
+//! Gemini generate-content model client.
 
+mod api;
 mod contents;
 mod error_context;
 mod image_generation;
@@ -23,13 +24,15 @@ use ai_interface::{
     DynModelEventStream, ErrorKind, Model, ModelError, ModelRequest, ModelResult, ModelSpec,
 };
 use ai_models_core::{
-    ApiKeyScheme, Clock, ProviderConfig, SystemClock, classify_json_http_stream_error,
-    resolve_controls, synthetic_tool_call_scope,
+    Clock, ProviderConfig, SystemClock, classify_json_http_stream_error, resolve_controls,
+    synthetic_tool_call_scope,
 };
 use async_trait::async_trait;
 use json_http::{DynJsonHttpAuth, DynJsonHttpClient};
 
 use crate::PROVIDER_ID;
+
+use self::api::{GeminiApi, GeminiCall};
 
 const GOOGLE_API_BASE_URL: &str = "https://generativelanguage.googleapis.com";
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(3_600);
@@ -42,10 +45,11 @@ pub struct GoogleModel {
     spec: ModelSpec,
     config: ProviderConfig,
     clock: Arc<dyn Clock>,
+    api: GeminiApi,
 }
 
 impl GoogleModel {
-    /// Builds a Google model from shared provider settings.
+    /// Builds a Gemini Developer API model from shared provider settings.
     pub fn from_config(
         http_client: DynJsonHttpClient,
         spec: ModelSpec,
@@ -56,6 +60,20 @@ impl GoogleModel {
             spec,
             config,
             clock: Arc::new(SystemClock),
+            api: GeminiApi::Developer,
+        }
+    }
+
+    /// Builds a model on a validated Vertex publisher route.
+    pub(crate) fn from_vertex_config(
+        http_client: DynJsonHttpClient,
+        mut spec: ModelSpec,
+        config: ProviderConfig,
+    ) -> Self {
+        spec.provider = GeminiApi::Vertex.provider_id();
+        Self {
+            api: GeminiApi::Vertex,
+            ..Self::from_config(http_client, spec, config)
         }
     }
 
@@ -95,22 +113,13 @@ impl GoogleModel {
         self.clock = clock;
         self
     }
-
-    fn endpoint(&self) -> String {
-        self.config.endpoint(
-            GOOGLE_API_BASE_URL,
-            &format!(
-                "/v1beta/models/{}:streamGenerateContent?alt=sse",
-                self.spec.provider_model_id
-            ),
-        )
-    }
 }
 
 #[async_trait]
 impl Model for GoogleModel {
     async fn stream(&self, request: &ModelRequest) -> ModelResult<DynModelEventStream> {
-        let context = error_context::new(&self.spec.provider_model_id, self.clock.clone());
+        let context =
+            error_context::for_api(self.api, &self.spec.provider_model_id, self.clock.clone());
         self.config.capture_secrets(&context);
         let controls = match resolve_controls(request, &self.spec) {
             Ok(controls) => controls,
@@ -118,12 +127,15 @@ impl Model for GoogleModel {
         };
         let response_schema = request.response_schema.as_ref();
         let synthetic_tool_call_scope = synthetic_tool_call_scope(request);
+        let endpoint = self.api.endpoint(
+            &self.config,
+            &self.spec.provider_model_id,
+            GeminiCall::Stream,
+        );
         let builder = self.config.apply_headers(
-            self.http_client
-                .post(&self.endpoint())
-                .auth(
-                    context.capture_auth(self.config.auth(ApiKeyScheme::Header("x-goog-api-key"))),
-                )
+            self.api
+                .post(self.http_client.as_ref(), &endpoint)
+                .auth(context.capture_auth(self.config.auth(self.api.auth_scheme())))
                 .timeout(
                     controls
                         .total_timeout
@@ -136,10 +148,11 @@ impl Model for GoogleModel {
                         .idle_timeout
                         .unwrap_or(STREAM_IDLE_TIMEOUT),
                 ),
-            &self.endpoint(),
+            &endpoint,
         );
         let builder = match builder.json(request::build_request(
             &context,
+            self.api,
             &self.spec.provider_model_id,
             request,
             &controls,
@@ -161,8 +174,8 @@ impl Model for GoogleModel {
         Ok(stream::open(
             stream,
             context,
-            self.spec.text_id(),
-            self.spec.provider_model_id.to_string(),
+            self.api,
+            &self.spec,
             controls.effort,
             synthetic_tool_call_scope,
             response_schema.cloned(),

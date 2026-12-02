@@ -19,34 +19,34 @@ replace earlier settings for the same provider. `model`, `image`, `video`,
 the supplied spec, client, and config. The host adds retry, fallback,
 concurrency, and pricing layers after construction.
 
-Every provider except TypeSafe builds models. Google and OpenAI build image
-adapters. Google builds video adapters, and OpenAI builds transcription
-adapters. OpenAI and TypeSafe build judgment adapters. No catalog lists a video
-model or a transcription model. A host builds those adapters from a custom spec that
-names the provider model, as the Quick Start shows. A video adapter keeps its
-600-second total timeout and 10-second poll interval unless the config sets
-them.
+Every provider except TypeSafe builds models. OpenAI, the Gemini Developer
+API, and Vertex AI build image adapters. The Gemini Developer API builds
+video adapters. OpenAI builds transcription adapters. OpenAI and TypeSafe
+build judgment adapters. No catalog lists a video or transcription model.
+A host builds those adapters from a custom spec that names the provider
+model. A video adapter keeps its 600-second total timeout and 10-second poll
+interval unless the config sets them.
 
 `ProviderConfig` and `ProviderTimeouts` are exported from `ai-models-core`.
 The config supplies the base URL, API key or auth hook, extra headers, and
 timeouts. Construction reads no environment variable or secret store.
 
-The default features include all nine providers. Each provider has its own
-feature: `anthropic`, `deepseek`, `google`, `kimi`, `minimax`, `openai`, `qwen`,
-`typesafe`, and `xai`. The five compatible providers share one optional
-`ai-models-compat` dependency. Each feature exposes only its own dialect.
+The default features include all providers. The provider features are
+`anthropic`, `deepseek`, `google`, `kimi`, `minimax`, `openai`, `qwen`,
+`typesafe`, `vertex`, and `xai`. The five compatible providers share one
+optional `ai-models-compat` dependency. Each of those features includes one
+dialect. You can enable `vertex` independently of `google`.
 
 `catalog()` and `Registry::catalog()` combine included catalogs in
 alphabetical provider order. They preserve the order within each catalog.
 `Registry::converter()` composes included stored-message converters. The
 shared converter preserves items from absent providers as provider state.
 
-`BuildError` distinguishes a missing config, a provider that is not included,
-and a provider without the requested modality. `Modality` names the requested
-adapter kind, including `Modality::Video`.
+`BuildError` reports a missing config, an excluded provider, or an unsupported
+modality. It also reports a missing Vertex base URL or invalid Vertex settings.
+`Modality` names the requested adapter kind, including `Modality::Video`.
 
-Provider crates keep their public constructors until the user answers the
-open constructor default-effort decision. Prefer the registry in new code.
+Provider crates keep their public constructors. Prefer the registry in new code.
 
 ## Quick Start
 
@@ -81,6 +81,12 @@ fn build_video(model_id: String) -> BuildResult<DynVideoGenerator> {
     registry().video(&spec)
 }
 ```
+
+To build Vertex chat or image adapters, register the settings from
+`ai_models_google::vertex::provider_config` and use a Vertex catalog spec.
+One registry can hold separate `google` and `vertex` settings. For Cloud
+prerequisites and sample code, see the
+[Vertex AI quick start](../ai-models-google/README.md#vertex-ai).
 
 ## Development
 

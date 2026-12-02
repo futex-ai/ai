@@ -8,6 +8,8 @@ use ai_models_core::ErrorContext;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
+use crate::google::api::GeminiApi;
+
 #[derive(Debug, Serialize)]
 pub(super) struct GoogleImageRequest {
     contents: Vec<GoogleImageContent>,
@@ -41,7 +43,14 @@ struct GoogleImageGenerationConfig {
     #[serde(rename = "responseModalities")]
     response_modalities: [&'static str; 1],
     #[serde(rename = "responseFormat", skip_serializing_if = "Option::is_none")]
-    response_format: Option<GoogleResponseFormat>,
+    response_format: Option<ImageResponseFormat>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum ImageResponseFormat {
+    Developer(GoogleResponseFormat),
+    Vertex([GoogleResponseFormat; 1]),
 }
 
 #[derive(Debug, Serialize)]
@@ -67,6 +76,7 @@ enum GoogleAspectRatio {
 
 pub(super) fn build_request(
     context: &ErrorContext,
+    api: GeminiApi,
     request: &ImageGenerationRequest,
 ) -> ImageGenerationResult<GoogleImageRequest> {
     if request.prompt.trim().is_empty() {
@@ -95,8 +105,14 @@ pub(super) fn build_request(
         }],
         generation_config: GoogleImageGenerationConfig {
             response_modalities: ["IMAGE"],
-            response_format: map_aspect(request.aspect).map(|aspect_ratio| GoogleResponseFormat {
-                image: GoogleImageFormat { aspect_ratio },
+            response_format: map_aspect(request.aspect).map(|aspect_ratio| {
+                let format = GoogleResponseFormat {
+                    image: GoogleImageFormat { aspect_ratio },
+                };
+                match api {
+                    GeminiApi::Developer => ImageResponseFormat::Developer(format),
+                    GeminiApi::Vertex => ImageResponseFormat::Vertex([format]),
+                }
             }),
         },
     })
